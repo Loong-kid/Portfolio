@@ -6,6 +6,7 @@ This baseline does not pretend to have read full articles or give AI analysis.
 from __future__ import annotations
 import argparse
 import hashlib
+import html
 import json
 import math
 import os
@@ -20,6 +21,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from telegram_client import send
 from filings import collect_filings
+import news_rank
 
 KST = ZoneInfo('Asia/Seoul')
 EXCLUDED = {'KRW현금', 'USD현금', 'EUR현금', 'JPY현금', '개인연금', '퇴직연금'}
@@ -121,6 +123,49 @@ def fetch_news(name, symbol, since, until):
     return sorted(articles, key=lambda a: a['published'], reverse=True)
 
 
+def korean_code(symbol):
+    m = re.fullmatch(r'(\d{6})(?:\.KS|\.KQ)?', symbol or '')
+    return m.group(1) if m else None
+
+
+def fetch_naver(code, since, until):
+    """Naver Finance stock-tagged news (Korean holdings only). Supplementary to Google News:
+    it is loosely tagged, so the same headline filter is applied afterwards."""
+    url = f'https://m.stock.naver.com/api/news/stock/{code}?pageSize=30&page=1'
+    request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (PortfolioBriefing/1.0)'})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        data = json.loads(response.read(2_000_000))
+    articles = []
+    for group in data if isinstance(data, list) else []:
+        for item in group.get('items', []) if isinstance(group, dict) else []:
+            try:
+                published = datetime.strptime(str(item['datetime']), '%Y%m%d%H%M').replace(tzinfo=KST)
+            except (KeyError, ValueError):
+                continue
+            title = re.sub(r'\s+', ' ', html.unescape(str(item.get('titleFull') or item.get('title') or ''))).strip()
+            link = str(item.get('mobileNewsUrl') or '')
+            if not title or not link.startswith('https://') or not since <= published <= until:
+                continue
+            articles.append({'title': title[:500], 'link': link, 'source': str(item.get('officeName', ''))[:100],
+                             'published': published, 'id': fingerprint(link),
+                             'title_id': fingerprint(re.sub(r'\W+', '', title.casefold()))})
+    return articles
+
+
+def holding_news(name, symbol, since, until, sent):
+    """Google News (+ Naver for Korean holdings) -> headlines naming the holding -> same-story groups, best first.
+    Returns (groups, number of headlines dropped because only the body mentioned the holding)."""
+    articles = fetch_news(name, symbol, since, until)
+    code = korean_code(symbol)
+    if code:
+        try:
+            articles += fetch_naver(code, since, until)
+        except Exception:
+            pass  # supplementary source; Google News already succeeded
+    terms = news_rank.title_terms(name, symbol, ALIASES.get(symbol, ALIASES.get(name, '')))
+    return news_rank.pick(articles, terms, sent, until)
+
+
 def load_state(path):
     if not path.exists():
         return {'sent': {}, 'days': []}
@@ -135,18 +180,6 @@ def save_state(path, state):
     temp = path.with_suffix('.tmp')
     temp.write_text(json.dumps(state), encoding='utf-8')
     temp.replace(path)
-
-
-def choose_articles(articles, sent, limit=3):
-    selected, local = [], set(sent)
-    for article in articles:
-        if article['id'] in local or article['title_id'] in local:
-            continue
-        selected.append(article)
-        local.update((article['id'], article['title_id']))
-        if len(selected) == limit:
-            break
-    return selected
 
 
 def chunks(text, limit=3500):
@@ -191,30 +224,36 @@ def main():
     filing_start = local_now.date() - timedelta(days=6)
     filing_sections, filing_failures, filing_empty, filing_unsupported = collect_filings(
         holdings, filing_start, local_now.date(), state['sent'])
-    sections, failures, empty = [], [], []
+    sections, failures, empty, dropped = [], [], [], []
     candidate_ids = set(state['sent'])
     for name, symbol in ([] if args.filings_only else holdings):
         try:
-            articles = choose_articles(fetch_news(name, symbol, since, now), candidate_ids)
+            groups, off_topic = holding_news(name, symbol, since, now, candidate_ids)
         except RuntimeError:
             failures.append(name)
             continue
-        if not articles:
+        if off_topic:
+            dropped.append(f'{name} {off_topic}건')
+        if not groups:
             empty.append(name)
             continue
         lines = [f'■ {name}']
         ids = []
-        for article in articles:
-            published = article['published'].astimezone(KST).strftime('%m/%d %H:%M')
-            lines += [f"• {article['title']}", f"  {article['source']} · {published} KST", article['link']]
-            ids += [article['id'], article['title_id']]
-            candidate_ids.update(ids)
+        for group in groups:
+            lead = group[0]
+            published = lead['published'].astimezone(KST).strftime('%m/%d %H:%M')
+            more = f' · 관련 기사 {len(group)}건' if len(group) > 1 else ''
+            lines += [f"• {lead['title']}", f"  {lead['source']} · {published} KST{more}", lead['link']]
+            for article in group:
+                ids += [article['id'], article['title_id']]
+        candidate_ids.update(ids)
         sections.append(('\n'.join(lines), ids))
     header = (f'🗞 포트폴리오 아침 브리핑 | {local_now:%Y-%m-%d}\n'
               f'보유 기준: {snapshot} · 주식 {len(holdings)}종목\n'
               f'뉴스 범위: {since.astimezone(KST):%m/%d %H:%M} ~ {local_now:%m/%d %H:%M} KST\n'
               f'공시 범위: {filing_start} ~ {local_now.date()} (접수일 기준 7일)\n'
-              'Google News + DART·SEC 공시 목록 · 전문 요약/투자 해석은 포함하지 않습니다.')
+              'Google News(+네이버) · 제목에 종목명이 있는 기사만, 같은 소식은 묶어 중요도 순 최대 3개\n'
+              'DART·SEC 공시 목록 · 전문 요약/투자 해석은 포함하지 않습니다.')
     if args.filings_only:
         header = (f'📄 포트폴리오 공시 브리핑 | {local_now:%Y-%m-%d}\n'
                   f'보유 기준: {snapshot}\n공시 범위: {filing_start} ~ {local_now.date()}\n'
@@ -231,6 +270,8 @@ def main():
         footer.append('⚠ 공시 확인 실패: ' + '; '.join(filing_failures))
     if empty:
         footer.append('새 검색 결과 없음(수집 범위 내·중복 제외): ' + ', '.join(empty))
+    if dropped:
+        footer.append('제목에 종목명이 없어 뺀 기사(본문 언급뿐): ' + ', '.join(dropped))
     if failures:
         footer.append('⚠ 수집 실패: ' + ', '.join(failures) + '\n이 종목들은 소식 유무를 확인하지 못했습니다.')
     if not holdings:

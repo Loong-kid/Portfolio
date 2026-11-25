@@ -103,6 +103,25 @@ class FilingTests(unittest.TestCase):
             sections,*_=f.collect_filings([('Company','005930.KS')],START,END,{a['id']:1})
         self.assertEqual(len(sections),1)
 
+    def test_routine_reports_folded_into_one_line(self):
+        rows=[f.filing('DART','1','단일판매ㆍ공급계약체결',START,'https://example.com/1'),
+              f.filing('DART','2','임원ㆍ주요주주특정증권등소유상황보고서',START,'https://example.com/2'),
+              f.filing('DART','3','임원ㆍ주요주주특정증권등소유상황보고서',START,'https://example.com/3'),
+              f.filing('DART','4','[기재정정]주요사항보고서(유상증자결정)',START,'https://example.com/4'),
+              f.filing('DART','5','기업설명회(IR)개최(안내공시)',START,'https://example.com/5')]
+        with patch.object(f.Dart,'fetch',return_value=rows):
+            sections,failures,empty,unmapped=f.collect_filings([('지엔씨에너지','119850.KQ')],START,END,{})
+        self.assertEqual(len(sections),3)
+        self.assertIn('공급계약',sections[0][0]+sections[1][0])
+        self.assertIn('유상증자',sections[0][0]+sections[1][0])
+        last,ids=sections[-1]
+        self.assertIn('기타 공시',last)
+        self.assertIn('임원ㆍ주요주주특정증권등소유상황보고서 2건',last)
+        self.assertNotIn('https://',last)
+        self.assertEqual(len(ids),3)
+        self.assertTrue(f.is_minor('SEC','Form 4'))
+        self.assertFalse(f.is_minor('SEC','Form 8-K'))
+
     def test_failures_empty_and_unsupported_are_separate(self):
         with patch.object(f.Dart,'fetch',side_effect=f.FilingError('DART HTTP 503')), patch.object(f.Sec,'fetch',side_effect=[[],None]):
             sections,failures,empty,unmapped=f.collect_filings([('Korean','005930.KS'),('US','ARM'),('German','AIXA.DE')],START,END,{})

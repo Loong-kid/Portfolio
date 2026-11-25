@@ -1,4 +1,4 @@
-"""Official DART / SEC filing lists. No summaries or importance inference."""
+"""Official DART / SEC filing lists. No summaries; routine report types are folded into one line."""
 from __future__ import annotations
 import hashlib
 import io
@@ -50,6 +50,21 @@ def get_json(url, source):
         raise
     except Exception:
         raise FilingError(f'{source} 응답 형식 오류') from None
+
+
+# Routine, low-signal report types: listed together on one line (no link) instead of one message each.
+# Anything not listed here (contracts, earnings, capital changes, M&A, halts, lawsuits, periodic reports,
+# unknown types) still goes out as its own message.
+MINOR_DART = re.compile(
+    r'임원ㆍ?주요주주특정증권등소유상황보고서|주식등의대량보유상황보고서|최대주주등소유주식변동신고서|'
+    r'기업설명회|증권발행실적보고서|투자설명서|일괄신고추가서류|효력발생|자기주식(?:취득|처분)결과보고서|'
+    r'주주총회소집|결산실적공시예고|주주명부폐쇄|기준일|명의개서|대규모기업집단|동일인등출자계열회사|^\[첨부(?:정정|추가)\]')
+MINOR_SEC = re.compile(r'^Form (?:3|4|5|144|S-8(?: POS)?|424B\d|FWP|SC 13G(?:/A)?|SCHEDULE 13G(?:/A)?|13F-HR|DEFA14A|D)$')
+
+
+def is_minor(source, title):
+    t = re.sub(r'\s+', '', title) if source == 'DART' else title.strip()
+    return bool((MINOR_DART if source == 'DART' else MINOR_SEC).search(t))
 
 
 def filing(source, identity, title, day, link):
@@ -209,7 +224,7 @@ class Sec:
 
 
 def collect_filings(holdings, start, end, sent):
-    sections, failures, empty, unsupported = [], [], [], []
+    sections, failures, empty, unsupported, minor = [], [], [], [], []
     seen=set(sent)
     clients={}
     for name,symbol in holdings:
@@ -243,7 +258,19 @@ def collect_filings(holdings, start, end, sent):
             if not selected:
                 empty.append(f'{name}({source})')
             for row in selected:
+                if is_minor(source, row['title']):
+                    minor.append((name, row))
+                    continue
                 sections.append((f"📄 {name} · {source}\n{row['title']}\n접수일: {row['date']}\n{row['link']}",[row['id']]))
         except FilingError as error:
             failures.append(f'{name}: {error}')
+    if minor:
+        lines = ['📄 기타 공시 (지분·소유 보고, IR 안내 등 · 링크 생략)']
+        for name in dict.fromkeys(n for n, _ in minor):
+            counts = {}
+            for n, row in minor:
+                if n == name:
+                    counts[row['title']] = counts.get(row['title'], 0) + 1
+            lines.append(f'• {name}: ' + ', '.join(f'{t} {c}건' for t, c in counts.items()))
+        sections.append(('\n'.join(lines), [row['id'] for _, row in minor]))
     return sections, failures, empty, unsupported

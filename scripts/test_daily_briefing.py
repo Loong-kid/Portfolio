@@ -31,11 +31,28 @@ class BriefingTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 b.select_holdings([{'날짜':'2026-09-23','종목':'Held','수량':qty}],date(2026,9,24))
 
-    def test_dedup_link_and_normalized_title(self):
-        rows = [{'id':'a','title_id':'x'}, {'id':'b','title_id':'x'}, {'id':'c','title_id':'y'}]
-        self.assertEqual(b.choose_articles(rows, {'a'}), [rows[1], rows[2]])
-        self.assertEqual(b.choose_articles(rows, {'a','x'}), [rows[2]])
-        self.assertEqual(b.choose_articles(rows, {}), [rows[0],rows[2]])
+    def test_naver_supplement_only_for_korean_and_failure_is_ignored(self):
+        now = datetime.now(timezone.utc)
+        art = {'id':'g','title_id':'gt','title':'코미코, 신공장 가동','source':'S','link':'https://example.com/g','published':now}
+        with patch.object(b,'fetch_news',return_value=[art]), patch.object(b,'fetch_naver',side_effect=RuntimeError('down')) as naver:
+            groups, dropped = b.holding_news('코미코','183300.KQ',now,now,set())
+        naver.assert_called_once_with('183300', now, now)
+        self.assertEqual([g[0]['id'] for g in groups], ['g'])
+        with patch.object(b,'fetch_news',return_value=[]), patch.object(b,'fetch_naver') as naver:
+            b.holding_news('Aixtron','AIXA.DE',now,now,set())
+        naver.assert_not_called()
+
+    def test_naver_parse_window_and_unescape(self):
+        payload = json.dumps([{'total':1,'items':[
+            {'datetime':'202611251004','titleFull':'에프에스티, &quot;EUV&quot; 장비 출하','officeName':'전자신문','mobileNewsUrl':'https://n.news.naver.com/a'},
+            {'datetime':'202611101004','titleFull':'old','officeName':'x','mobileNewsUrl':'https://n.news.naver.com/b'},
+            {'datetime':'202611251005','titleFull':'no link','officeName':'x','mobileNewsUrl':'javascript:x'}]}]).encode()
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = payload
+        with patch.object(b.urllib.request, 'urlopen', return_value=response):
+            rows = b.fetch_naver('036810', datetime(2026,11,24,tzinfo=timezone.utc), datetime(2026,11,26,tzinfo=timezone.utc))
+        self.assertEqual([r['title'] for r in rows], ['에프에스티, "EUV" 장비 출하'])
+        self.assertEqual(rows[0]['published'].astimezone(timezone.utc).hour, 1)
 
     def test_rss_date_window_and_source(self):
         data = b'''<rss><channel><item><title>Arm results - Source</title><link>https://example.com/a</link><source>Source</source><pubDate>Wed, 23 Sep 2026 16:00:00 GMT</pubDate></item><item><title>Old</title><link>https://example.com/b</link><pubDate>Mon, 21 Sep 2026 16:00:00 GMT</pubDate></item><item><title>Future</title><link>https://example.com/c</link><pubDate>Fri, 25 Sep 2026 16:00:00 GMT</pubDate></item></channel></rss>'''
