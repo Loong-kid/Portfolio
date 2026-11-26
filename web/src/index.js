@@ -6,6 +6,7 @@ import { portfolios, portfolioById, loadSheet, loadSheetFresh, loadPrices, refre
 import { buildPortfolio, buildNav } from "./api_view.js";
 import { handleEdit } from "./api_edit.js";
 import { handleVal } from "./api_val.js";
+import { meritzCheck } from "./meritz.js";
 
 const json = (data, init = {}) =>
   new Response(JSON.stringify(data), { ...init, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(init.headers || {}) } });
@@ -65,6 +66,9 @@ async function handleApi(req, env, ctx, url) {
   }
 
   if (!isAdmin) return err(403, "관리자만 볼 수 있어요.");
+
+  // 메리츠 연결 확인 (관리자). ?summary=1 이면 금액·종목명 없이 개수·형식만 (남에게 보여 줘도 되는 요약)
+  if (path === "/api/meritz/check" && req.method === "GET") return json(await meritzCheck(env, { debug: url.searchParams.get("summary") === "1" }));
 
   if (path === "/api/nav" && req.method === "GET") {
     const t0 = Date.now();
