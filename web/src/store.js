@@ -7,6 +7,7 @@ import { readTabs } from "./google.js";
 import * as C from "./calc.js";
 import * as X from "./prices.js";
 import { refreshFundamentals } from "./fundamentals.js";
+import { maybeDailyTradeSync } from "./trades.js";
 
 export const VIEW_TABS = ["snapshots", "flows", "debt_history", "nav_anchors", "stock_notes", "watchlist", "categories", "ticker_map", "portfolio_order"];
 const SHEET_FRESH_MS = 60 * 1000;
@@ -158,6 +159,11 @@ export async function refreshPrices(env, opts = {}) {
   if (budget.left >= 8) {
     try { log.push(await refreshFundamentals(env, [...cur], budget, 3)); }
     catch (e) { log.push(`재무 실패: ${String(e).slice(0, 80)}`); }
+  }
+  // 6) 메리츠 매매 기록: 하루 한 번 최근 2주 (바깥 호출 ~10개 — 넉넉할 때만)
+  if (budget.left >= 20) {
+    try { const r = await maybeDailyTradeSync(env, portfolios(env), budget); if (r) { log.push(r); budget.left = Math.max(0, budget.left - 18); } }
+    catch (e) { log.push(`매매기록 실패: ${String(e).slice(0, 80)}`); }
   }
   return log;
 }

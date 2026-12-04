@@ -6,6 +6,7 @@ import { portfolios, portfolioById, loadSheet, loadSheetFresh, loadPrices, refre
 import { buildPortfolio, buildNav } from "./api_view.js";
 import { handleEdit } from "./api_edit.js";
 import { handleVal } from "./api_val.js";
+import { handleReview } from "./api_review.js";
 import { meritzCheck, fetchRawPages, RAW_KINDS } from "./meritz.js";
 import { writeTab, ensureTab } from "./google.js";
 
@@ -108,7 +109,7 @@ async function handleApi(req, env, ctx, url) {
   }
 
   try {
-    const out = (await handleVal(req, env, ctx, url, p)) || (await handleEdit(req, env, ctx, url, p));
+    const out = (await handleVal(req, env, ctx, url, p)) || (await handleReview(req, env, ctx, url, p)) || (await handleEdit(req, env, ctx, url, p));
     if (out) return json(out);
   } catch (e) {
     if (e.status === 400) return err(400, e.message);

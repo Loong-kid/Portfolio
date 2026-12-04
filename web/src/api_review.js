@@ -1,0 +1,77 @@
+// 매매 복기 탭 (관리자): 시트 trades 탭의 체결 + 종목별 일봉 → 매매 뒤 주가 흐름.
+// 선입선출·승률 같은 집계는 화면(public/js/review.js)에서 한다 (연도·종목 필터를 바로 바꾸게).
+import { readTabs } from "./google.js";
+import { parseTrade, sortTrades, syncMeritzTrades } from "./trades.js";
+import { fetchBars } from "./technical.js";
+import { Budget } from "./prices.js";
+
+const BAR_STALE = 20 * 3600e3;
+const BAR_FROM = "2024-10-01";
+const symOf = (t) => (t.시장 === "KR" ? `${t.코드}.KS` : t.코드); // 국내는 네이버가 코드만 보므로 .KS 로 통일
+
+/** 미국 체결은 한국 시간이라 하루 밀린다 → 거래소 날짜 (한국 시각 − 13시간 근사) */
+export function marketDate(t) {
+  if (t.시장 !== "US" || !t.시각) return t.날짜;
+  const utc = Date.parse(`${t.날짜}T${t.시각}+09:00`);
+  return new Date(utc - 4 * 3600e3).toISOString().slice(0, 10); // 뉴욕 시간(UTC−4~5) 날짜
+}
+
+/** 일봉 [d, h, l, c] (2024-10 부터), KV rv:bars:<sym> 하루 보관. 한 번에 maxFetch 개까지만 새로 받는다 */
+async function barsFor(env, syms, maxFetch) {
+  const out = {}, pending = [];
+  let fetched = 0;
+  for (const sym of syms) {
+    const c = await env.KV.get(`rv:bars:${sym}`, "json");
+    if (c && Date.now() - c.at < BAR_STALE) { out[sym] = c.b; continue; }
+    if (fetched >= maxFetch) { if (c) out[sym] = c.b; else pending.push(sym); continue; }
+    fetched++;
+    try {
+      const b = (await fetchBars(sym, new Budget(3))).filter((x) => x[0] >= BAR_FROM).map((x) => [x[0], x[2], x[3], x[4]]);
+      await env.KV.put(`rv:bars:${sym}`, JSON.stringify({ at: Date.now(), b }));
+      out[sym] = b;
+    } catch { if (c) out[sym] = c.b; else out[sym] = []; }
+  }
+  return { out, pending };
+}
+
+/** 체결가 기준 그 뒤 n 거래일 (다음 거래일부터) */
+function after(b, d, px, n) {
+  if (!b || !b.length || !(px > 0)) return null;
+  let i = b.findIndex((x) => x[0] > d);
+  if (i < 0) return null;
+  const w = b.slice(i, i + n);
+  if (!w.length) return null;
+  return { r: w[w.length - 1][3] / px - 1, hi: Math.max(...w.map((x) => x[1])) / px - 1, lo: Math.min(...w.map((x) => x[2])) / px - 1, n: w.length };
+}
+
+export async function handleReview(req, env, ctx, url, p) {
+  const path = url.pathname, m = req.method;
+  if (!path.startsWith("/api/review")) return null;
+
+  if (path === "/api/review" && m === "GET") {
+    const tabs = await readTabs(env, p.sheet, ["trades"]);
+    const trades = sortTrades(tabs.trades.map(parseTrade).filter(Boolean));
+    const syms = [...new Set(trades.map(symOf))];
+    const { out, pending } = await barsFor(env, syms, 18);
+    const fills = trades.map((t) => {
+      const md = marketDate(t), b = out[symOf(t)];
+      const a20 = after(b, md, t.단가, 20), a60 = after(b, md, t.단가, 60);
+      return { ...t, 장날짜: md, 심볼: symOf(t), r20: a20?.r ?? null, hi20: a20?.hi ?? null, lo20: a20?.lo ?? null, n20: a20?.n ?? 0, r60: a60?.r ?? null, n60: a60?.n ?? 0 };
+    });
+    const [sync, bf] = await Promise.all([env.KV.get(`trades:sync:${p.id}`, "json"), env.KV.get(`trades:backfill:${p.id}`, "json")]);
+    return { fills, pending: pending.length, sync, backfill: bf ? { kind: bf.kind, got: bf.got } : null };
+  }
+
+  if (path === "/api/review/bars" && m === "GET") {
+    const sym = String(url.searchParams.get("sym") || "");
+    if (!/^[0-9A-Z.\-]{1,15}$/.test(sym)) { const e = new Error("심볼 형식이 이상해요"); e.status = 400; throw e; }
+    const { out } = await barsFor(env, [sym], 1);
+    return { sym, bars: out[sym] || [] };
+  }
+
+  if (path === "/api/review/sync" && m === "POST") {
+    const r = await syncMeritzTrades(env, p, { days: 30 });
+    return { ok: true, ...r };
+  }
+  return null;
+}

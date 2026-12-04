@@ -128,13 +128,14 @@ export const RAW_KINDS = {
 };
 
 /** 한 번에 maxPages 쪽까지 받고, 더 있으면 next(연속조회 키)를 돌려준다 — 무료 플랜 요청당 바깥 호출 50개 한도 때문 */
-export async function fetchRawPages(env, kind, cont = null, maxPages = 25) {
+export async function fetchRawPages(env, kind, cont = null, maxPages = 25, query = null) {
   const K = RAW_KINDS[kind];
   if (!K) throw new Error(`모르는 종류: ${kind}`);
+  const Q = query || K.query;
   const rows = [];
   let next = cont;
   for (let i = 0; i < maxPages; i++) {
-    const j = await mGet(env, K.path, next ? { ...K.query, tr_cont: "1", tr_cont_key: next } : K.query);
+    const j = await mGet(env, K.path, next ? { ...Q, tr_cont: "1", tr_cont_key: next } : Q);
     rows.push(...(Array.isArray(j.data) ? j.data : []));
     next = String(j.tr_cont) === "1" && j.tr_cont_key ? j.tr_cont_key : null;
     if (!next) break;

@@ -577,3 +577,11 @@ table.ta-stops tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); 
 .mz-title { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
 .mz-title .muted { font-size: 13px; }
 .mz-types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+/* ---------- 매매 복기 ---------- */
+.rv-top { display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; }
+.rv-top .rv-sync { font-size: 13px; margin-left: auto; }
+.legend .sw-arrow { font-size: 11px; line-height: 1; }
+.tooltip .t-arrow { margin-top: 6px; padding-left: 8px; border-left: 3px solid; line-height: 1.5; }
+table.rv-stocks tbody tr { cursor: pointer; }
+table.rv-stocks tbody tr:hover td { background: var(--surface-2); }

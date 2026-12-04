@@ -49,6 +49,8 @@ function dateTicks(x0, x1, maxTicks) {
  *   ref?: {y, label}, refs?: [{y, label}],
  *   bands?: [{from, to, color}]  (배경 구간 음영 — 날짜 YYYY-MM-DD),
  *   yMin?, yMax?  (축에 꼭 들어갈 값),
+ *   arrows?: [{d, y, dir:"up"|"down", color, tip}]  (매수 ▲ 는 점 아래, 매도 ▼ 는 점 위. 같은 날 여러 개면 겹치지 않게 쌓음),
+ *   arrowLegend?: [{dir, color, name}]
  *   height?, yFormat(v), tipFormat(v), includeZero?
  * }
  */
@@ -64,6 +66,10 @@ export function lineChart(container, opts) {
     }
     if (opts.markers) lg.insertAdjacentHTML("beforeend", `<span class="key"><span class="sw dot" style="background:${opts.markers.color}"></span>${opts.markers.name}</span>`);
     container.appendChild(lg);
+  }
+  if (opts.arrowLegend?.length) {
+    const lg = container.querySelector(".legend") || container.appendChild(Object.assign(document.createElement("div"), { className: "legend" }));
+    for (const a of opts.arrowLegend) lg.insertAdjacentHTML("beforeend", `<span class="key"><span class="sw-arrow ${a.dir}" style="color:${a.color}">${a.dir === "up" ? "▲" : "▼"}</span>${a.name}</span>`);
   }
   const box = document.createElement("div");
   box.className = "chart";
@@ -87,6 +93,7 @@ export function lineChart(container, opts) {
     if (opts.markers) for (const [, v] of opts.markers.points) if (Number.isFinite(v)) ys.push(v);
     const refs = [...(opts.ref ? [opts.ref] : []), ...(opts.refs || [])];
     for (const r of refs) ys.push(r.y);
+    for (const a of opts.arrows || []) if (Number.isFinite(a.y)) ys.push(a.y);
     if (opts.includeZero) ys.push(0);
     if (Number.isFinite(opts.yMin)) ys.push(opts.yMin);
     if (Number.isFinite(opts.yMax)) ys.push(opts.yMax);
@@ -145,6 +152,25 @@ export function lineChart(container, opts) {
       }
     }
 
+    // 매매 화살표: 매수 ▲ 는 점 아래, 매도 ▼ 는 점 위
+    const arrowsByDate = new Map();
+    if (opts.arrows?.length) {
+      const stack = new Map();
+      const gA = el("g", { class: "arrows" }, svg);
+      for (const a of opts.arrows) {
+        if (!Number.isFinite(a.y)) continue;
+        const ms = t(a.d); if (ms < x0 || ms > x1) continue;
+        const k = `${a.d}|${a.dir}`, n = stack.get(k) || 0; stack.set(k, n + 1);
+        const x = X(ms), y = Y(a.y), s = 6, off = 5 + n * 11;
+        const d = a.dir === "up"
+          ? `M${x},${y + off} L${x - s},${y + off + s * 1.6} L${x + s},${y + off + s * 1.6} Z`
+          : `M${x},${y - off} L${x - s},${y - off - s * 1.6} L${x + s},${y - off - s * 1.6} Z`;
+        el("path", { d, style: `fill:${a.color};stroke:var(--surface);stroke-width:1.2` }, gA);
+        if (!arrowsByDate.has(a.d)) arrowsByDate.set(a.d, []);
+        arrowsByDate.get(a.d).push(a);
+      }
+    }
+
     // 십자선 + 툴팁
     const cross = el("line", { class: "crosshair", y1: m.t, y2: H - m.b, visibility: "hidden" }, svg);
     const dots = opts.series.map((s) => el("circle", { r: 4, visibility: "hidden", style: `fill:${s.color};stroke:var(--surface);stroke-width:2` }, svg));
@@ -169,6 +195,11 @@ export function lineChart(container, opts) {
         rows += `<div class="t-row"><span class="k"><i style="background:${s.color}"></i>${s.name}</span><b>${Number.isFinite(v) ? tipFmt(v) : "-"}</b></div>`;
       });
       if (markerMap?.has(date)) rows += `<div class="t-row"><span class="k">${opts.markers.name}</span><b>${tipFmt(markerMap.get(date))}</b></div>`;
+      // 화살표는 가장 가까운 날 앞뒤 3일 안에 있으면 보여 줌 (주말·미국 날짜 차이)
+      for (let dd = -3; dd <= 3; dd++) {
+        const key = new Date(xs[i] + dd * 864e5).toISOString().slice(0, 10);
+        for (const a of arrowsByDate.get(key) || []) if (a.tip && (dd === 0 || !base.some(([bd]) => bd === key))) rows += `<div class="t-arrow" style="border-color:${a.color}">${a.tip}</div>`;
+      }
       tip.innerHTML = `<div class="t-date">${date}</div>${rows}`;
       tip.hidden = false;
       const bw = box.clientWidth, tw = tip.offsetWidth;
