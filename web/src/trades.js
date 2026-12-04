@@ -96,11 +96,11 @@ export async function maybeBackfill(env, p, pages) {
 }
 
 /** 크론: 처음엔 전체 채우기, 그다음엔 하루 한 번 (한국 시간 7시 이후 첫 크론). 메리츠 키가 묶인 포트폴리오만 */
-export async function maybeDailyTradeSync(env, portfolios, budget) {
+export async function maybeDailyTradeSync(env, portfolios, budget, maxPages = 15) {
   if (!hasMeritz(env) || budget.left < 12) return null;
   const pp = portfolios.find((x) => x.id === env.MERITZ_PID) || portfolios[0];
   const bf = await env.KV.get(`trades:backfill:${pp.id}`, "json");
-  if (!bf || bf.kind !== "done") return maybeBackfill(env, pp, Math.max(3, Math.min(15, budget.left - 10)));
+  if (!bf || bf.kind !== "done") return maybeBackfill(env, pp, Math.max(3, Math.min(maxPages, budget.left - 10)));
   const now = new Date(Date.now() + 9 * 3600e3);
   if (now.getUTCHours() < 7) return null;
   const p = portfolios.find((x) => x.id === env.MERITZ_PID) || portfolios[0];

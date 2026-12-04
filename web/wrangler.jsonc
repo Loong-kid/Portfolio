@@ -11,7 +11,7 @@
     "run_worker_first": ["/api/*"]
   },
   "kv_namespaces": [{ "binding": "KV", "id": "165caef0bd9a4462b1c8e7005a842ad8" }],
-  // 10분마다 시세·환율·이력 갱신
+  // 10분마다 시세·환율·이력 갱신 (매매 기록은 자동으로 받지 않음 — 매매 복기 탭의 '지금 동기화' 버튼으로만)
   "triggers": { "crons": ["*/10 * * * *"] },
   "observability": { "enabled": true }
   // 비밀값(wrangler secret): GCP_SA_JSON, ADMIN_PASSWORD_HASH, GUEST_PASSWORD_HASH, SESSION_SECRET, PORTFOLIOS

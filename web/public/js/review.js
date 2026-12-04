@@ -83,7 +83,7 @@ function draw(v) {
     <div class="section rv-top">
       <div class="seg" id="rvYear">${[...years, "all"].map((y) => `<button data-y="${y}" aria-pressed="${R.year === y}">${y === "all" ? "전체" : y + "년"}</button>`).join("")}</div>
       <label class="toggle"><input type="checkbox" id="rvSwaps" ${R.swaps ? "checked" : ""}> 세금용 교체 매매도 집계</label>
-      <span class="muted rv-sync">${bf && bf.kind !== "done" ? `처음 채우는 중 (${bf.got || 0}건) · ` : ""}${sync?.at ? `마지막 동기화 ${new Date(sync.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : "메리츠 · 하루 한 번 자동"}</span>
+      <span class="muted rv-sync">${bf && bf.kind !== "done" ? `처음 채우는 중 (${bf.got || 0}건) · ` : ""}${sync?.at ? `마지막 동기화 ${new Date(sync.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : "자동 동기화 꺼짐 (CSV 로 한 번 넣음)"}</span>
       <button class="btn ghost sm" id="rvSync">지금 동기화</button>
     </div>
     <div class="val-pick" style="margin-bottom:6px">
