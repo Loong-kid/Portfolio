@@ -301,12 +301,12 @@ function snapDiffs(snaps) {
 const qtyTxt = (q) => `${q > 0 ? "+" : "−"}${Math.abs(q).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}주`;
 const chgTxt = (c) => (c.kind === "신규" ? `<span class="up">신규 ${qtyTxt(c.dq)}</span>` : c.kind === "전량 매도" ? `<span class="down">전량 매도</span>` : `<span class="${c.dq > 0 ? "up" : "down"}">${qtyTxt(c.dq)}</span>`);
 
-/** 툴팁: 마우스 날짜에 유효한(그날 또는 그 전 가장 가까운) 스냅샷의 구성 */
+/** 툴팁: 그날 또는 그 전 가장 가까운 스냅샷의 구성 (다음 스냅샷이 나올 때까지 그대로 유지) */
 function snapTip(date) {
   const S = R.snaps || [];
   let s = null;
   for (const x of S) { if (x.d > date) break; s = x; }
-  if (!s || !s.total) return "";
+  if (!s || !s.total) return S.length ? `<div class="t-snap"><div class="t-snap-h">이 날짜엔 스냅샷이 없어요 · 첫 스냅샷 ${S[0].d}</div></div>` : "";
   const ch = new Map(s.changes.map((c) => [c.n, c]));
   const top = s.rows.slice(0, 9);
   const gone = s.changes.filter((c) => c.kind === "전량 매도");
