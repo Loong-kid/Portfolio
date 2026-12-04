@@ -51,6 +51,8 @@ async function saveSnapshot(env, p, date, rowsIn) {
   const existing = C.loadSnapshots(tabs.snapshots).filter((r) => r.날짜 !== date);
   let rows = cleanRows(rowsIn).filter((r) => r.종목 !== "");
   rows = rows.map((r) => ({ ...r, 수량: C.notNaN(r.수량) ? r.수량 : 0, 평균단가: C.notNaN(r.평균단가) ? r.평균단가 : 0 }));
+  // 현금·연금 줄은 평균단가·현재가가 늘 1 (예전엔 0 이나 실수로 다른 값이 들어가 손익이 틀어졌음)
+  rows = rows.map((r) => (C.isCashLike(r.종목) ? { ...r, 평균단가: 1, 현재가: 1 } : r));
   rows = rows.filter((r) => Math.abs(r.수량) > 1e-9);
   const m = new Map();
   for (const r of rows) { m.delete(r.종목); m.set(r.종목, r); } // 같은 종목은 마지막 행

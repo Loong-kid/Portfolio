@@ -93,8 +93,8 @@ const SNAP_COLS = [
   { key: "종목", label: "종목", type: "text", width: 120 },
   { key: "통화", label: "통화", type: "select", options: CCYS },
   { key: "수량", label: "수량", type: "num", frac: 6, width: 110 },
-  { key: "평균단가", label: "평균단가", type: "num", frac: 6, width: 100 },
-  { key: "현재가", label: "현재가", type: "num", frac: 6, width: 100 },
+  { key: "평균단가", label: "평균단가", type: "num", frac: 6, width: 100, ro: (r) => CASH.has(String(r.종목 || "").trim()), fmt: () => "1" },
+  { key: "현재가", label: "현재가", type: "num", frac: 6, width: 100, ro: (r) => CASH.has(String(r.종목 || "").trim()), fmt: () => "1" },
   { key: "환율", label: "환율", type: "num", frac: 4, width: 80 },
   { key: "평가액", label: "평가액 (원)", type: "num", frac: 0, width: 130 },
 ];

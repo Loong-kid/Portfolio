@@ -150,7 +150,8 @@ export function valueHoldings(holdings, prices, fx, catMap) {
       else if (notNaN(snap) && snap > 0) { 현재가 = snap; 평가액 = h.수량 * snap * rate; 가격출처 = "snapshot"; }
       else { 현재가 = NaN; 평가액 = NaN; 가격출처 = "missing"; }
     }
-    const 원가 = h.수량 * h.평균단가 * rate;
+    // 현금·연금은 손익이 없다: 원가 = 평가액 (시트의 평균단가가 0 이나 엉뚱한 값이어도 손익에 섞이지 않게)
+    const 원가 = isCashLike(h.종목) ? 평가액 : h.수량 * h.평균단가 * rate;
     const 평가손익 = 평가액 - 원가;
     const 수익률 = Math.abs(원가) > 1e-6 ? 평가손익 / 원가 : 0.0;
     return {
