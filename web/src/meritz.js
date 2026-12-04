@@ -4,7 +4,8 @@
 //  - 모든 요청: authorization Bearer + mac_address(12자리, 없으면 거절) + User-Agent(없으면 메리츠 웹 방화벽이 막음)
 //  - 한도: API 당 초당 10건 (EGW00200). 우리는 하루 몇 번만 부른다.
 const BASE = "https://openapi.imeritz.com:9443";
-const OK = new Set(["5766", "5820", "0000"]); // 조회 완료 · 자료 없음 · 시세 정상
+// 성공 코드는 API 마다 다름 (명세: "5766"·"5762"·"5820"·"0000" 등). 5762 = "조회가 계속 됩니다"(다음 쪽 있음)
+const OK = new Set(["5766", "5762", "5820", "0000"]);
 const UA = "portfolio-web/1.0 (+read-only)";
 
 const mac = (env) => (String(env.MERITZ_MAC || "").replace(/[^0-9A-Fa-f]/g, "").toUpperCase() || "02A1B2C3D4E5").slice(0, 12);
@@ -45,7 +46,8 @@ export async function mGet(env, path, query = {}) {
     const t = await r.text();
     let j; try { j = JSON.parse(t); } catch { throw new Error(`메리츠 ${path} 응답이 JSON 이 아님 (HTTP ${r.status}): ${t.slice(0, 120)}`); }
     if (j.rsp_cd === "EGW00121" || j.rsp_cd === "EGW00123") continue; // 토큰 무효·만료 → 새로
-    if (!OK.has(String(j.rsp_cd))) throw new Error(`메리츠 ${path}: ${j.rsp_cd} ${j.rsp_msg || ""} ${j.rsp_sub_msg || ""}`.trim());
+    // 오류는 늘 HTTP 500 으로 온다 → HTTP 2xx 에 data 가 있으면 처음 보는 코드여도 성공으로 본다
+    if (!OK.has(String(j.rsp_cd)) && !(r.ok && "data" in j)) throw new Error(`메리츠 ${path}: ${j.rsp_cd} ${j.rsp_msg || ""} ${j.rsp_sub_msg || ""}`.trim());
     return j;
   }
   throw new Error(`메리츠 ${path}: 토큰을 새로 받아도 거절됨`);
