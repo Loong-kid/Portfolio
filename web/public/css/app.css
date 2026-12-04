@@ -570,3 +570,10 @@ table.ta-stops tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); 
 .risk-sum { font-weight: 520; }
 .risk-sum.warn { color: var(--warn-ink); }
 .risk-sum.bad { color: var(--err-ink); }
+
+/* ---------- 설정 · 메리츠 ---------- */
+.mz-kinds { display: grid; gap: 14px; margin-top: 14px; }
+.mz-kind { padding: 14px 16px; border-radius: var(--radius); background: var(--surface-2); }
+.mz-title { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+.mz-title .muted { font-size: 13px; }
+.mz-types { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

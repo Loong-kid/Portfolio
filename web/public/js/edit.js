@@ -1,5 +1,6 @@
 // 편집 화면들 (관리자 전용): 스냅샷 · 자금 흐름/부채 · 종목 메모 · 관찰 종목 · 순서 · 설정
 import { esc, isNum, fmt, api } from "./util.js";
+import { renderMeritz } from "./meritz.js";
 
 const CCYS = ["KRW", "USD", "EUR", "JPY"];
 const CASH = new Set(["KRW현금", "USD현금", "EUR현금", "JPY현금", "개인연금", "퇴직연금"]);
@@ -424,6 +425,7 @@ export async function renderSettings(v, ctx) {
       <div class="card"><a href="https://docs.google.com/spreadsheets/d/${esc(d.sheetId)}" target="_blank" rel="noopener">시트 열기 </a>
       <p class="caption">시트를 직접 고쳐도 돼요. 웹에는 1분 안에 반영되고, 바로 보려면 위의 새로고침을 눌러요.</p></div>
     </div>
+    <div class="section"><h2>메리츠증권 <span class="sub">Open API 연동 · 조회 전용</span></h2><div id="meritzBox"></div></div>
     <div class="section"><h2>카테고리 <span class="sub">종목 → 카테고리 (비중 묶음)</span></h2>
       <div id="catGrid"></div>
       <div class="toolbar actions"><button class="btn ghost" id="addCat">+ 행 추가</button><button class="btn primary" id="saveCat">카테고리 저장</button></div>
@@ -432,6 +434,7 @@ export async function renderSettings(v, ctx) {
       <div id="tmGrid"></div>
       <div class="toolbar actions"><button class="btn ghost" id="addTm">+ 행 추가</button><button class="btn primary" id="saveTm">심볼 저장</button></div>
     </div>`;
+  renderMeritz(v.querySelector("#meritzBox"));
   const cg = editGrid(v.querySelector("#catGrid"), [
     { key: "종목", label: "종목", type: "text", width: 140 },
     { key: "카테고리", label: "카테고리", type: "text", width: 140 },

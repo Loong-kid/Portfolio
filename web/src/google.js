@@ -77,9 +77,10 @@ export async function readTabs(env, sheetId, tabs) {
 }
 
 /** 탭 전체 덮어쓰기 — 파이썬 write_tab 과 같은 순서(먼저 덮어쓰고, 남는 꼬리 행만 지움). */
-export async function writeTab(env, sheetId, tab, headers, rows) {
+export async function writeTab(env, sheetId, tab, headers, rows, { raw = false } = {}) {
   const values = [headers, ...rows.map((r) => headers.map((h) => fmtCell(r[h])))];
-  await gfetch(env, `${API}/${sheetId}/values/${encodeURIComponent(q(tab) + "!A1")}?valueInputOption=USER_ENTERED`, {
+  // raw: 값 그대로 (코드 앞 0·날짜 문자열이 숫자로 바뀌지 않게) — 증권사 원본 자료용
+  await gfetch(env, `${API}/${sheetId}/values/${encodeURIComponent(q(tab) + "!A1")}?valueInputOption=${raw ? "RAW" : "USER_ENTERED"}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ values }),

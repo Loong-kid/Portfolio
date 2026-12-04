@@ -116,3 +116,26 @@ export async function meritzCheck(env, { debug = false } = {}) {
   } catch (e) { out.error = String(e.message || e); }
   return out;
 }
+
+// ---------- 거래 원본 (복기용) ----------
+// tx: 국내 계좌 입출금·거래내역 (주식 매수·매도·입출금·배당 등, 계좌 처음부터)
+// ovs: 해외주식 주문·체결내역 (전체 기간)
+export const RAW_KINDS = {
+  tx: { path: "/accounts/v1/me/transactions", query: { from: "00000000", sort: "ASC" }, tab: "meritz_tx", label: "국내 입출금·거래내역", date: "tr_date" },
+  ovs: { path: "/trading/v1/overseas/orders/history", query: { oder_sta_date: "00000000", oder_fin_date: "20991231", cntg_cls_code: "0" }, tab: "meritz_ovs", label: "해외 주문·체결내역", date: "oder_date" },
+};
+
+/** 한 번에 maxPages 쪽까지 받고, 더 있으면 next(연속조회 키)를 돌려준다 — 무료 플랜 요청당 바깥 호출 50개 한도 때문 */
+export async function fetchRawPages(env, kind, cont = null, maxPages = 25) {
+  const K = RAW_KINDS[kind];
+  if (!K) throw new Error(`모르는 종류: ${kind}`);
+  const rows = [];
+  let next = cont;
+  for (let i = 0; i < maxPages; i++) {
+    const j = await mGet(env, K.path, next ? { ...K.query, tr_cont: "1", tr_cont_key: next } : K.query);
+    rows.push(...(Array.isArray(j.data) ? j.data : []));
+    next = String(j.tr_cont) === "1" && j.tr_cont_key ? j.tr_cont_key : null;
+    if (!next) break;
+  }
+  return { rows, next };
+}

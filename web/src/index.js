@@ -6,7 +6,8 @@ import { portfolios, portfolioById, loadSheet, loadSheetFresh, loadPrices, refre
 import { buildPortfolio, buildNav } from "./api_view.js";
 import { handleEdit } from "./api_edit.js";
 import { handleVal } from "./api_val.js";
-import { meritzCheck } from "./meritz.js";
+import { meritzCheck, fetchRawPages, RAW_KINDS } from "./meritz.js";
+import { writeTab, ensureTab } from "./google.js";
 
 const json = (data, init = {}) =>
   new Response(JSON.stringify(data), { ...init, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(init.headers || {}) } });
@@ -69,6 +70,27 @@ async function handleApi(req, env, ctx, url) {
 
   // 메리츠 연결 확인 (관리자). ?summary=1 이면 금액·종목명 없이 개수·형식만 (남에게 보여 줘도 되는 요약)
   if (path === "/api/meritz/check" && req.method === "GET") return json(await meritzCheck(env, { debug: url.searchParams.get("summary") === "1" }));
+
+  // 메리츠 거래 원본: 이어 받기 (cont = 직전 응답의 next)
+  if (path === "/api/meritz/raw" && req.method === "GET") {
+    const kind = url.searchParams.get("kind");
+    if (!RAW_KINDS[kind]) return err(400, "kind 는 tx 또는 ovs");
+    try { return json({ kind, ...(await fetchRawPages(env, kind, url.searchParams.get("cont") || null)) }); }
+    catch (e) { return err(400, String(e.message || e)); }
+  }
+  // 메리츠 거래 원본 → 시트 탭 (값 그대로)
+  if (path === "/api/meritz/raw/save" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const K = RAW_KINDS[body.kind];
+    if (!K) return err(400, "kind 는 tx 또는 ovs");
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    const headers = [];
+    for (const r of rows) for (const k of Object.keys(r || {})) if (!headers.includes(k)) headers.push(k);
+    if (!headers.length) return err(400, "저장할 행이 없어요");
+    await ensureTab(env, p.sheet, K.tab);
+    await writeTab(env, p.sheet, K.tab, headers, rows.map((r) => Object.fromEntries(headers.map((h) => [h, r[h] == null ? "" : typeof r[h] === "object" ? JSON.stringify(r[h]) : r[h]]))), { raw: true });
+    return json({ ok: true, tab: K.tab, rows: rows.length, cols: headers.length });
+  }
 
   if (path === "/api/nav" && req.method === "GET") {
     const t0 = Date.now();
