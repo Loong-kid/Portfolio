@@ -56,6 +56,7 @@ export async function renderReview(v) {
       v.innerHTML = `<div class="skeleton">종목 주가 이력 받는 중… (남은 종목 ${R.data.pending}개)</div>`;
     }
     if (!R.nav) R.nav = await api("/api/nav").catch(() => null);
+    if (!R.snaps) R.snaps = snapDiffs((await api("/api/review/snapshots").catch(() => ({ snaps: [] }))).snaps || []);
   } catch (e) { if (v.dataset.tok === tok) v.innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
   if (v.dataset.tok !== tok) return;
   draw(v);
@@ -93,7 +94,8 @@ function draw(v) {
       </div></div>
     </div>
     <div class="section"><h2 id="rvChartTitle">타점</h2><div id="rvStock"></div><div class="card"><div id="rvChart"></div></div>
-      <p class="caption">▲ 매수 · ▼ 매도. 화살표에 마우스를 올리면 그날 체결이 나와요. 미국 체결은 한국 시간 기록을 뉴욕 날짜로 옮겨 찍었어요.</p></div>
+      <p class="caption" id="rvCap">▲ 매수 · ▼ 매도. 화살표에 마우스를 올리면 그날 체결이 나와요. 미국 체결은 한국 시간 기록을 뉴욕 날짜로 옮겨 찍었어요.</p></div>
+    <div id="rvShift"></div>
     <div id="rvBody"></div>`;
 
   v.querySelectorAll("#rvYear [data-y]").forEach((b) => b.addEventListener("click", () => { R.year = b.dataset.y; store.set("rvYear", R.year); draw(v); }));
@@ -117,12 +119,13 @@ async function drawChart(fills, names, open) {
   const legend = [{ dir: "up", color: UP, name: "매수" }, { dir: "down", color: DOWN, name: "매도" }];
   const range = (pts) => (R.year === "all" ? pts : pts.filter(([d]) => d.slice(0, 4) === R.year));
 
+  const shiftBox = document.getElementById("rvShift");
   if (!R.code) {
-    title.innerHTML = `타점 <span class="sub">순자산 위에 그날의 매수·매도 · ${R.year === "all" ? "전체 기간" : R.year + "년"}</span>`;
+    title.innerHTML = `타점 <span class="sub">총자산 위에 그날의 매수·매도 · ${R.year === "all" ? "전체 기간" : R.year + "년"} · 마우스를 올리면 그 시점 포트폴리오</span>`;
     stockBox.innerHTML = "";
-    const nav = (R.nav?.nav || []).map((r) => [r.날짜, r.순자산]);
+    const nav = (R.nav?.nav || []).map((r) => [r.날짜, isNum(r.총자산) ? r.총자산 : r.순자산]);
     const pts = range(nav);
-    if (!pts.length) { box.innerHTML = `<div class="empty">순자산 추이가 없어요</div>`; return; }
+    if (!pts.length) { box.innerHTML = `<div class="empty">자산 추이가 없어요</div>`; return; }
     const navAt = (d) => { let y = NaN; for (const [x, v] of pts) { if (x > d) break; y = v; } return isNum(y) ? y : pts[0][1]; };
     // 같은 날 같은 방향은 하나로 묶어 툴팁에 여러 줄
     const byDay = new Map();
@@ -131,9 +134,20 @@ async function drawChart(fills, names, open) {
       const [d, side] = k.split("|");
       return { d, y: navAt(d), dir: side === "매수" ? "up" : "down", color: side === "매수" ? UP : DOWN, tip: list.map(tipOf).join("<br>") };
     });
-    lineChart(box, { series: [{ name: "순자산", color: "var(--series-1)", points: pts }], arrows, arrowLegend: legend, height: 340, yFormat: (x) => fmt.axisKrw(x), tipFormat: (x) => fmt.krw(x) });
+    // 포트폴리오 구성이 크게 바뀐 날 (스냅샷끼리 수량 변화 규모가 총자산의 10% 이상)
+    const S = (R.snaps || []).filter((s) => inYear(s.d));
+    const big = S.filter((s) => s.turnover >= 0.1);
+    lineChart(box, {
+      series: [{ name: "총자산", color: "var(--series-1)", points: pts }],
+      markers: big.length ? { name: "구성이 크게 바뀐 날 (스냅샷)", color: "var(--cat-4)", points: big.map((s) => [s.d, navAt(s.d)]) } : undefined,
+      arrows, arrowLegend: legend, height: 360, yFormat: (x) => fmt.axisKrw(x), tipFormat: (x) => fmt.krw(x),
+      tipExtra: (date) => snapTip(date),
+    });
+    document.getElementById("rvCap").textContent = "▲ 매수 · ▼ 매도 · 마름모 = 스냅샷 기준 포트폴리오 구성이 크게 바뀐 날. 마우스를 올리면 그 시점 스냅샷의 종목 구성과 직전 스냅샷 대비 바뀐 수량이 나와요.";
+    shiftBox.innerHTML = shiftTable(S);
     return;
   }
+  shiftBox.innerHTML = "";
 
   const e = names.get(R.code);
   title.innerHTML = `${esc(e.name)} 타점 <span class="sub">${esc(e.sym)} · 체결가 위치에 화살표</span>`;
@@ -253,3 +267,64 @@ function drawBody(fills, trips, names) {
   body.querySelectorAll("[data-go]").forEach((tr) => tr.addEventListener("click", () => { R.code = tr.dataset.go; store.set("rvCode", R.code); window.scrollTo({ top: 0, behavior: "smooth" }); draw(document.getElementById("view")); }));
 }
 const toKrw = (t) => (isNum(t.pnl) ? (t.f.통화 === "KRW" ? t.pnl : t.pnl * 1400) : 0); // 순위용 대략 환산
+
+// ---------- 스냅샷 구성 ----------
+/** 스냅샷마다: 총액, 직전 스냅샷 대비 수량이 바뀐 종목(현금·연금 제외), 변동 규모(바뀐 수량 × 그날 단가 합 ÷ 총액) */
+function snapDiffs(snaps) {
+  let prev = null;
+  return snaps.map((s) => {
+    const rows = s.rows.filter((r) => isNum(r.v));
+    const total = rows.reduce((a, r) => a + r.v, 0);
+    const cur = new Map(rows.map((r) => [r.n, r]));
+    const changes = [];
+    let moved = 0;
+    if (prev) {
+      for (const r of rows) {
+        if (r.cash) continue;
+        const p = prev.get(r.n), dq = r.q - (p?.q || 0);
+        if (Math.abs(dq) < 1e-9) continue;
+        const unit = r.q ? r.v / r.q : 0, val = Math.abs(dq * unit);
+        moved += val;
+        changes.push({ n: r.n, dq, kind: p ? (dq > 0 ? "늘림" : "줄임") : "신규", val });
+      }
+      for (const [n, p] of prev) {
+        if (p.cash || cur.has(n)) continue;
+        const val = Math.abs(p.v || 0);
+        moved += val;
+        changes.push({ n, dq: -p.q, kind: "전량 매도", val });
+      }
+    }
+    prev = cur;
+    return { d: s.d, rows: rows.sort((a, b) => b.v - a.v), total, changes: changes.sort((a, b) => b.val - a.val), moved, turnover: total ? moved / total : 0 };
+  });
+}
+const qtyTxt = (q) => `${q > 0 ? "+" : "−"}${Math.abs(q).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}주`;
+const chgTxt = (c) => (c.kind === "신규" ? `<span class="up">신규 ${qtyTxt(c.dq)}</span>` : c.kind === "전량 매도" ? `<span class="down">전량 매도</span>` : `<span class="${c.dq > 0 ? "up" : "down"}">${qtyTxt(c.dq)}</span>`);
+
+/** 툴팁: 마우스 날짜에 유효한(그날 또는 그 전 가장 가까운) 스냅샷의 구성 */
+function snapTip(date) {
+  const S = R.snaps || [];
+  let s = null;
+  for (const x of S) { if (x.d > date) break; s = x; }
+  if (!s || !s.total) return "";
+  const ch = new Map(s.changes.map((c) => [c.n, c]));
+  const top = s.rows.slice(0, 9);
+  const gone = s.changes.filter((c) => c.kind === "전량 매도");
+  return `<div class="t-snap"><div class="t-snap-h">포트폴리오 · ${s.d} 스냅샷${s.changes.length ? ` · 변동 ${(s.turnover * 100).toFixed(0)}%` : ""}</div>
+    <table>${top.map((r) => `<tr><td>${esc(r.n)}</td><td class="r">${((r.v / s.total) * 100).toFixed(1)}%</td><td class="r">${ch.has(r.n) ? chgTxt(ch.get(r.n)) : ""}</td></tr>`).join("")}</table>
+    ${s.rows.length > top.length ? `<div class="muted">외 ${s.rows.length - top.length}개</div>` : ""}
+    ${gone.length ? `<div class="t-gone">전량 매도: ${gone.map((c) => esc(c.n)).join(", ")}</div>` : ""}</div>`;
+}
+
+/** 포트폴리오가 크게 바뀐 날 표 */
+function shiftTable(S) {
+  const top = [...S].filter((s) => s.changes.length).sort((a, b) => b.turnover - a.turnover).slice(0, 12).sort((a, b) => (a.d < b.d ? -1 : 1));
+  if (!top.length) return "";
+  return `<div class="section"><h2>포트폴리오가 크게 바뀐 날 <span class="sub">스냅샷끼리 비교 · 바뀐 수량 × 그날 가격의 합이 총자산에서 차지한 비율 · 상위 ${top.length}개</span></h2>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th class="l">스냅샷</th><th>변동 규모</th><th>총자산 대비</th><th class="l">무엇이 바뀌었나</th></tr></thead>
+      <tbody>${top.map((s) => `<tr><td class="l">${s.d}</td><td>${fmt.krw(s.moved)}</td><td><b>${(s.turnover * 100).toFixed(0)}%</b></td>
+        <td class="l rv-chg">${s.changes.slice(0, 6).map((c) => `${esc(c.n)} ${chgTxt(c)}`).join(" · ")}${s.changes.length > 6 ? ` <span class="muted">외 ${s.changes.length - 6}</span>` : ""}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="caption">스냅샷 사이 수량 변화로 계산해서 메리츠·삼성 두 계좌가 다 들어가요. 스냅샷을 손으로 고친 날(수량 정정 등)도 변동으로 잡혀요. 현금·연금은 빼고 계산해요.</p></div>`;
+}

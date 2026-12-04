@@ -50,7 +50,8 @@ function dateTicks(x0, x1, maxTicks) {
  *   bands?: [{from, to, color}]  (배경 구간 음영 — 날짜 YYYY-MM-DD),
  *   yMin?, yMax?  (축에 꼭 들어갈 값),
  *   arrows?: [{d, y, dir:"up"|"down", color, tip}]  (매수 ▲ 는 점 아래, 매도 ▼ 는 점 위. 같은 날 여러 개면 겹치지 않게 쌓음),
- *   arrowLegend?: [{dir, color, name}]
+ *   arrowLegend?: [{dir, color, name}],
+ *   tipExtra?: (date) => html  (툴팁 맨 아래에 덧붙일 내용)
  *   height?, yFormat(v), tipFormat(v), includeZero?
  * }
  */
@@ -200,6 +201,7 @@ export function lineChart(container, opts) {
         const key = new Date(xs[i] + dd * 864e5).toISOString().slice(0, 10);
         for (const a of arrowsByDate.get(key) || []) if (a.tip && (dd === 0 || !base.some(([bd]) => bd === key))) rows += `<div class="t-arrow" style="border-color:${a.color}">${a.tip}</div>`;
       }
+      if (opts.tipExtra) rows += opts.tipExtra(date) || "";
       tip.innerHTML = `<div class="t-date">${date}</div>${rows}`;
       tip.hidden = false;
       const bw = box.clientWidth, tw = tip.offsetWidth;

@@ -1,6 +1,8 @@
 // 매매 복기 탭 (관리자): 시트 trades 탭의 체결 + 종목별 일봉 → 매매 뒤 주가 흐름.
 // 선입선출·승률 같은 집계는 화면(public/js/review.js)에서 한다 (연도·종목 필터를 바로 바꾸게).
 import { readTabs } from "./google.js";
+import * as C from "./calc.js";
+import { loadSheet } from "./store.js";
 import { parseTrade, sortTrades, syncMeritzTrades } from "./trades.js";
 import { fetchBars } from "./technical.js";
 import { Budget } from "./prices.js";
@@ -60,6 +62,19 @@ export async function handleReview(req, env, ctx, url, p) {
     });
     const [sync, bf] = await Promise.all([env.KV.get(`trades:sync:${p.id}`, "json"), env.KV.get(`trades:backfill:${p.id}`, "json")]);
     return { fills, pending: pending.length, sync, backfill: bf ? { kind: bf.kind, got: bf.got } : null };
+  }
+
+  // 스냅샷별 포트폴리오 구성 (마우스 올렸을 때 그 시점 구성 · 크게 바뀐 날 계산용)
+  if (path === "/api/review/snapshots" && m === "GET") {
+    const sheet = await loadSheet(env, ctx, p);
+    const by = new Map();
+    for (const r of C.loadSnapshots(sheet.tabs.snapshots)) {
+      if (!r.종목) continue;
+      const v = Number.isFinite(r.평가액) ? r.평가액 : r.수량 * (C.isCashLike(r.종목) ? 1 : r.현재가) * (Number.isFinite(r.환율) ? r.환율 : 1);
+      if (!by.has(r.날짜)) by.set(r.날짜, []);
+      by.get(r.날짜).push({ n: r.종목, q: r.수량, v: Number.isFinite(v) ? Math.round(v) : null, cash: C.isCashLike(r.종목) ? 1 : 0 });
+    }
+    return { snaps: [...by.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, rows]) => ({ d, rows })) };
   }
 
   if (path === "/api/review/bars" && m === "GET") {
