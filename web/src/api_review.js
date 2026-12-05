@@ -18,6 +18,18 @@ export function marketDate(t) {
   return new Date(utc - 4 * 3600e3).toISOString().slice(0, 10); // 뉴욕 시간(UTC−4~5) 날짜
 }
 
+/** snapshots_history 탭 — 거의 안 바뀌니 KV 에 6시간 보관 (없으면 빈 배열) */
+async function historyRows(env, p) {
+  const key = `rv:snaphist:${p.id}`;
+  const c = await env.KV.get(key, "json");
+  if (c && Date.now() - c.at < 6 * 3600e3) return c.rows;
+  try {
+    const rows = (await readTabs(env, p.sheet, ["snapshots_history"])).snapshots_history || [];
+    await env.KV.put(key, JSON.stringify({ at: Date.now(), rows }));
+    return rows;
+  } catch { return c ? c.rows : []; }
+}
+
 /** 일봉 [d, h, l, c] (2024-10 부터), KV rv:bars:<sym> 하루 보관. 한 번에 maxFetch 개까지만 새로 받는다 */
 async function barsFor(env, syms, maxFetch) {
   const out = {}, pending = [];
@@ -68,13 +80,26 @@ export async function handleReview(req, env, ctx, url, p) {
   if (path === "/api/review/snapshots" && m === "GET") {
     const sheet = await loadSheet(env, ctx, p);
     const by = new Map();
-    for (const r of C.loadSnapshots(sheet.tabs.snapshots)) {
-      if (!r.종목) continue;
+    const add = (r, extra) => {
+      if (!r.종목) return;
       const v = Number.isFinite(r.평가액) ? r.평가액 : r.수량 * (C.isCashLike(r.종목) ? 1 : r.현재가) * (Number.isFinite(r.환율) ? r.환율 : 1);
       if (!by.has(r.날짜)) by.set(r.날짜, []);
-      by.get(r.날짜).push({ n: r.종목, q: r.수량, v: Number.isFinite(v) ? Math.round(v) : null, cash: C.isCashLike(r.종목) ? 1 : 0 });
+      by.get(r.날짜).push({ n: r.종목, q: Number.isFinite(r.수량) ? r.수량 : null, v: Number.isFinite(v) ? Math.round(v) : null, cash: C.isCashLike(r.종목) || /연금/.test(r.종목) ? 1 : 0, ...extra });
+    };
+    const main = C.loadSnapshots(sheet.tabs.snapshots);
+    for (const r of main) add(r, {});
+    // 그 전 기록: snapshots_history 탭 (재무제표 Balance sheet(history) 에서 옮긴 것). 첫 스냅샷 이전 날짜만
+    const first = main.length ? main[0].날짜 : "9999";
+    const hist = await historyRows(env, p);
+    const histDates = new Set();
+    for (const r of hist) {
+      const d = C.toDate(r["날짜"]);
+      if (!d || d >= first) continue;
+      histDates.add(d);
+      const [x] = C.loadSnapshots([r]);
+      add(x, { s: String(r["수량근거"] || ""), memo: String(r["메모"] || "") || undefined });
     }
-    return { snaps: [...by.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, rows]) => ({ d, rows })) };
+    return { snaps: [...by.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, rows]) => ({ d, rows, ...(histDates.has(d) ? { h: 1 } : {}) })) };
   }
 
   if (path === "/api/review/bars" && m === "GET") {

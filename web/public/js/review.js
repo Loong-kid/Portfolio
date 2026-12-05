@@ -281,25 +281,33 @@ function snapDiffs(snaps) {
     if (prev) {
       for (const r of rows) {
         if (r.cash) continue;
-        const p = prev.get(r.n), dq = r.q - (p?.q || 0);
+        const p = prev.get(r.n);
+        // 수량 기록이 없는 칸(공매도·코인 등): 새로 생겼을 때만 신규로
+        if (!isNum(r.q) || (p && !isNum(p.q))) {
+          if (!p) { moved += Math.abs(r.v); changes.push({ n: r.n, dq: null, kind: "신규", val: Math.abs(r.v) }); }
+          continue;
+        }
+        const dq = r.q - (p?.q || 0);
         if (Math.abs(dq) < 1e-9) continue;
+        // 평가액으로 역산한 수량끼리는 5% 안쪽 차이를 가격 오차로 본다
+        if (p && (r.s === "추정" || p.s === "추정") && Math.abs(dq) / Math.max(r.q, p.q) < 0.05) continue;
         const unit = r.q ? r.v / r.q : 0, val = Math.abs(dq * unit);
         moved += val;
-        changes.push({ n: r.n, dq, kind: p ? (dq > 0 ? "늘림" : "줄임") : "신규", val });
+        changes.push({ n: r.n, dq, est: r.s === "추정" || p?.s === "추정", kind: p ? (dq > 0 ? "늘림" : "줄임") : "신규", val });
       }
       for (const [n, p] of prev) {
         if (p.cash || cur.has(n)) continue;
         const val = Math.abs(p.v || 0);
         moved += val;
-        changes.push({ n, dq: -p.q, kind: "전량 매도", val });
+        changes.push({ n, dq: isNum(p.q) ? -p.q : null, kind: "전량 매도", val });
       }
     }
     prev = cur;
-    return { d: s.d, rows: rows.sort((a, b) => b.v - a.v), total, changes: changes.sort((a, b) => b.val - a.val), moved, turnover: total ? moved / total : 0 };
+    return { d: s.d, h: !!s.h, rows: rows.sort((a, b) => b.v - a.v), total, changes: changes.sort((a, b) => b.val - a.val), moved, turnover: total ? moved / total : 0 };
   });
 }
-const qtyTxt = (q) => `${q > 0 ? "+" : "−"}${Math.abs(q).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}주`;
-const chgTxt = (c) => (c.kind === "신규" ? `<span class="up">신규 ${qtyTxt(c.dq)}</span>` : c.kind === "전량 매도" ? `<span class="down">전량 매도</span>` : `<span class="${c.dq > 0 ? "up" : "down"}">${qtyTxt(c.dq)}</span>`);
+const qtyTxt = (q, est) => (isNum(q) ? `${est ? "약 " : ""}${q > 0 ? "+" : "−"}${Math.abs(q).toLocaleString("ko-KR", { maximumFractionDigits: 2 })}주` : "");
+const chgTxt = (c) => (c.kind === "신규" ? `<span class="up">신규${isNum(c.dq) ? " " + qtyTxt(c.dq, c.est) : ""}</span>` : c.kind === "전량 매도" ? `<span class="down">전량 매도</span>` : `<span class="${c.dq > 0 ? "up" : "down"}">${qtyTxt(c.dq, c.est)}</span>`);
 
 /** 툴팁: 그날 또는 그 전 가장 가까운 스냅샷의 구성 (다음 스냅샷이 나올 때까지 그대로 유지) */
 function snapTip(date) {
@@ -310,7 +318,7 @@ function snapTip(date) {
   const ch = new Map(s.changes.map((c) => [c.n, c]));
   const top = s.rows.slice(0, 9);
   const gone = s.changes.filter((c) => c.kind === "전량 매도");
-  return `<div class="t-snap"><div class="t-snap-h">포트폴리오 · ${s.d} 스냅샷${s.changes.length ? ` · 변동 ${(s.turnover * 100).toFixed(0)}%` : ""}</div>
+  return `<div class="t-snap"><div class="t-snap-h">포트폴리오 · ${s.d} ${s.h ? "재무제표 기록" : "스냅샷"}${s.changes.length ? ` · 변동 ${(s.turnover * 100).toFixed(0)}%` : ""}</div>
     <table>${top.map((r) => `<tr><td>${esc(r.n)}</td><td class="r">${((r.v / s.total) * 100).toFixed(1)}%</td><td class="r">${ch.has(r.n) ? chgTxt(ch.get(r.n)) : ""}</td></tr>`).join("")}</table>
     ${s.rows.length > top.length ? `<div class="muted">외 ${s.rows.length - top.length}개</div>` : ""}
     ${gone.length ? `<div class="t-gone">전량 매도: ${gone.map((c) => esc(c.n)).join(", ")}</div>` : ""}</div>`;
@@ -326,5 +334,5 @@ function shiftTable(S) {
       <tbody>${top.map((s) => `<tr><td class="l">${s.d}</td><td>${fmt.krw(s.moved)}</td><td><b>${(s.turnover * 100).toFixed(0)}%</b></td>
         <td class="l rv-chg">${s.changes.slice(0, 6).map((c) => `${esc(c.n)} ${chgTxt(c)}`).join(" · ")}${s.changes.length > 6 ? ` <span class="muted">외 ${s.changes.length - 6}</span>` : ""}</td></tr>`).join("")}</tbody>
     </table></div>
-    <p class="caption">스냅샷 사이 수량 변화로 계산해서 메리츠·삼성 두 계좌가 다 들어가요. 스냅샷을 손으로 고친 날(수량 정정 등)도 변동으로 잡혀요. 현금·연금은 빼고 계산해요.</p></div>`;
+    <p class="caption">스냅샷 사이 수량 변화로 계산해서 메리츠·삼성 두 계좌가 다 들어가요. 스냅샷을 손으로 고친 날(수량 정정 등)도 변동으로 잡혀요. 현금·연금은 빼고 계산해요. 2026-06 이전은 재무제표 기록(snapshots_history 탭)이고, 수량이 안 적힌 종목은 평가액 ÷ 그날 종가로 역산해서 '약'으로 표시해요.</p></div>`;
 }
