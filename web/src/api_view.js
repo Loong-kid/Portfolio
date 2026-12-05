@@ -142,10 +142,10 @@ export function buildNav(tabs, px, today) {
   const missingHist = [...new Set(snaps.map((r) => r.종목))].filter((t) => tradable(t) && tmap[t] && !(px.hist.s[tmap[t]]?.s?.length));
   return {
     nav, income,
-    anchors: anchors.map((a) => ({ 날짜: a.날짜, 순자산: nn(a.순자산) })),
+    anchors: anchors.map((a) => ({ 날짜: a.날짜, 순자산: nn(a.순자산), 좌수_총: nn(a.좌수_총) })),
     snapshotCount: C.snapshotDates(snaps).length,
     debt: debt.map((d) => ({ 날짜: d.날짜, 부채: d.부채, 메모: d.메모 })),
-    flows: flows.map((f) => ({ 날짜: f.날짜, krw: C.flowKrw(f) })), // 기간별 금융수익금 계산용
+    flows: flows.map((f) => ({ 날짜: f.날짜, krw: C.flowKrw(f), 통화: f.통화, 금액: f.금액, 메모: f.메모 })), // 기간별 금융수익금 계산용 · 매매 복기 좌수 변화 사유
     missingHist,
   };
 }

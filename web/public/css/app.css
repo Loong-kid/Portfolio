@@ -605,3 +605,7 @@ td.rv-chg { white-space: normal; line-height: 1.6; font-size: 13px; }
 .tooltip.wide .t-snap td:nth-child(2) { width: 58px; }
 .tooltip.wide .t-snap td:nth-child(3) { width: 112px; }
 .tooltip.wide .t-arrow { white-space: normal; }
+.tooltip .t-units { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tooltip .t-unit-sub { font-size: 11px; margin: 1px 0 3px; }
+.tooltip .t-unit-why { font-size: 12px; line-height: 1.5; white-space: normal; }
+.tooltip .t-units + .t-arrow { margin-top: 10px; }

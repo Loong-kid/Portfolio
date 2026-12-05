@@ -141,7 +141,7 @@ async function drawChart(fills, names, open) {
       series: [{ name: "총자산", color: "var(--series-1)", points: pts }],
       markers: big.length ? { name: "구성이 크게 바뀐 날 (스냅샷)", color: "var(--cat-4)", tip: false, points: big.map((s) => [s.d, navAt(s.d)]) } : undefined,
       arrows, arrowLegend: legend, height: 360, yFormat: (x) => fmt.axisKrw(x), tipFormat: (x) => fmt.krw(x),
-      tipExtra: (date) => snapTip(date), pinnable: true,
+      tipExtra: (date) => snapTip(date) + unitTip(date), pinnable: true,
     });
     document.getElementById("rvCap").textContent = "▲ 매수 · ▼ 매도 · 마름모 = 스냅샷 기준 포트폴리오 구성이 크게 바뀐 날. 마우스를 올리면 그 시점 스냅샷의 종목 구성과 직전 스냅샷 대비 바뀐 수량이 나와요. 클릭하면 고정되고, 고정된 상태에서 ← → 로 하루씩 옮겨요(길게 누르면 계속, Shift 는 5칸씩).";
     renderShift(shiftBox, S);
@@ -322,6 +322,28 @@ function snapTip(date) {
     <table>${top.map((r) => `<tr><td>${esc(r.n)}</td><td class="r">${((r.v / s.total) * 100).toFixed(1)}%</td><td class="r">${ch.has(r.n) ? chgTxt(ch.get(r.n)) : ""}</td></tr>`).join("")}</table>
     ${s.rows.length > top.length ? `<div class="muted">외 ${s.rows.length - top.length}개</div>` : ""}
     ${gone.length ? `<div class="t-gone">전량 매도: ${gone.map((c) => esc(c.n)).join(", ")}</div>` : ""}</div>`;
+}
+
+/** 툴팁: 그날 좌수(총자산 기준)가 직전 영업일보다 바뀌었으면 얼마나, 왜 (자금 흐름 메모 · 기준점 재설정) */
+function unitTip(date) {
+  const N = R.nav?.nav || [];
+  const i = N.findIndex((r) => r.날짜 === date);
+  if (i <= 0) return "";
+  const prev = N[i - 1], cur = N[i];
+  const du = cur.좌수_총 - prev.좌수_총;
+  if (!isNum(du) || Math.abs(du) < 1e-6 * Math.max(1, Math.abs(prev.좌수_총))) return "";
+  const u = (x) => x.toLocaleString("ko-KR", { maximumFractionDigits: Math.abs(x) < 100 ? 2 : 0 });
+  // 사유: 직전 영업일 다음 날 ~ 이날 사이 자금 흐름 (주말에 적은 것도 월요일로 들어옴)
+  const fl = (R.nav.flows || []).filter((f) => f.날짜 > prev.날짜 && f.날짜 <= date && f.krw);
+  const anchor = (R.nav.anchors || []).some((a) => a.날짜 === date && isNum(a.좌수_총));
+  const why = fl.map((f) => {
+    const amt = f.통화 && f.통화 !== "KRW" ? `${f.통화} ${Math.abs(f.금액).toLocaleString("en-US", { maximumFractionDigits: 2 })} (${fmt.krw(Math.abs(f.krw))})` : fmt.krw(Math.abs(f.krw));
+    return `<div class="t-unit-why"><span class="${f.krw > 0 ? "up" : "down"}">${f.krw > 0 ? "입금" : "출금"}</span> ${amt}${f.메모 ? ` · ${esc(f.메모)}` : ""}</div>`;
+  });
+  if (anchor) why.push(`<div class="t-unit-why muted">기준점(nav_anchors)에 적힌 좌수로 맞춤</div>`);
+  if (!why.length) why.push(`<div class="t-unit-why muted">사유 기록 없음</div>`);
+  return `<div class="t-units"><div class="t-row"><span class="k">좌수 변화</span><b class="${du > 0 ? "up" : "down"}">${du > 0 ? "+" : "−"}${u(Math.abs(du))}좌</b></div>
+    <div class="t-unit-sub muted">${u(prev.좌수_총)} → ${u(cur.좌수_총)}좌 · 기준가 ${Math.round(cur.기준가_총자산).toLocaleString("ko-KR")}</div>${why.join("")}</div>`;
 }
 
 /** 포트폴리오가 크게 바뀐 날 표 — 총자산 대비 변동이 큰 20개를 고르고, 금액·비율·날짜순으로 바꿔 볼 수 있다 */
