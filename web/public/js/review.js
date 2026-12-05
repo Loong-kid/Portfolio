@@ -4,7 +4,7 @@ import { esc, isNum, fmt, api, store } from "./util.js";
 import { lineChart } from "./charts.js";
 import { toast } from "./edit.js";
 
-const R = { year: store.get("rvYear", "2026"), code: store.get("rvCode", ""), swaps: store.get("rvSwaps", false), data: null, nav: null, bars: {} };
+const R = { year: store.get("rvYear", "2026"), shiftSort: store.get("rvShiftSort", "amt"), code: store.get("rvCode", ""), swaps: store.get("rvSwaps", false), data: null, nav: null, bars: {} };
 const UP = "var(--up)", DOWN = "var(--down)";
 const pct = (x, d = 1) => (isNum(x) ? `${x >= 0 ? "+" : ""}${(x * 100).toFixed(d)}%` : "-");
 const cls = (x) => (isNum(x) ? (x > 0 ? "up" : x < 0 ? "down" : "") : "");
@@ -141,10 +141,10 @@ async function drawChart(fills, names, open) {
       series: [{ name: "총자산", color: "var(--series-1)", points: pts }],
       markers: big.length ? { name: "구성이 크게 바뀐 날 (스냅샷)", color: "var(--cat-4)", points: big.map((s) => [s.d, navAt(s.d)]) } : undefined,
       arrows, arrowLegend: legend, height: 360, yFormat: (x) => fmt.axisKrw(x), tipFormat: (x) => fmt.krw(x),
-      tipExtra: (date) => snapTip(date),
+      tipExtra: (date) => snapTip(date), pinnable: true,
     });
-    document.getElementById("rvCap").textContent = "▲ 매수 · ▼ 매도 · 마름모 = 스냅샷 기준 포트폴리오 구성이 크게 바뀐 날. 마우스를 올리면 그 시점 스냅샷의 종목 구성과 직전 스냅샷 대비 바뀐 수량이 나와요.";
-    shiftBox.innerHTML = shiftTable(S);
+    document.getElementById("rvCap").textContent = "▲ 매수 · ▼ 매도 · 마름모 = 스냅샷 기준 포트폴리오 구성이 크게 바뀐 날. 마우스를 올리면 그 시점 스냅샷의 종목 구성과 직전 스냅샷 대비 바뀐 수량이 나와요. 클릭하면 고정되고, 고정된 상태에서 ← → 로 하루씩 옮겨요(길게 누르면 계속, Shift 는 5칸씩).";
+    renderShift(shiftBox, S);
     return;
   }
   shiftBox.innerHTML = "";
@@ -324,15 +324,21 @@ function snapTip(date) {
     ${gone.length ? `<div class="t-gone">전량 매도: ${gone.map((c) => esc(c.n)).join(", ")}</div>` : ""}</div>`;
 }
 
-/** 포트폴리오가 크게 바뀐 날 표 */
-function shiftTable(S) {
-  const top = [...S].filter((s) => s.changes.length).sort((a, b) => b.turnover - a.turnover).slice(0, 12).sort((a, b) => (a.d < b.d ? -1 : 1));
-  if (!top.length) return "";
-  return `<div class="section"><h2>포트폴리오가 크게 바뀐 날 <span class="sub">스냅샷끼리 비교 · 바뀐 수량 × 그날 가격의 합이 총자산에서 차지한 비율 · 상위 ${top.length}개</span></h2>
+/** 포트폴리오가 크게 바뀐 날 표 — 총자산 대비 변동이 큰 20개를 고르고, 금액·비율·날짜순으로 바꿔 볼 수 있다 */
+const SHIFT_SORTS = [["amt", "금액 큰 순"], ["pct", "비율 큰 순"], ["asc", "날짜 오래된 순"], ["desc", "날짜 최근 순"]];
+function renderShift(box, S) {
+  const pick = [...S].filter((s) => s.changes.length).sort((a, b) => b.turnover - a.turnover).slice(0, 20);
+  if (!pick.length) { box.innerHTML = ""; return; }
+  const mode = SHIFT_SORTS.some(([k]) => k === R.shiftSort) ? R.shiftSort : "amt";
+  const cmp = { amt: (a, b) => b.moved - a.moved, pct: (a, b) => b.turnover - a.turnover, asc: (a, b) => (a.d < b.d ? -1 : 1), desc: (a, b) => (a.d < b.d ? 1 : -1) }[mode];
+  const top = pick.sort(cmp);
+  box.innerHTML = `<div class="section"><div class="rv-sort-h"><h2>포트폴리오가 크게 바뀐 날 <span class="sub">스냅샷끼리 비교 · 바뀐 수량 × 그날 가격의 합이 총자산에서 차지한 비율 · 상위 ${top.length}개</span></h2>
+      <div class="seg" id="rvShiftSort">${SHIFT_SORTS.map(([k, label]) => `<button data-k="${k}" aria-pressed="${k === mode}">${label}</button>`).join("")}</div></div>
     <div class="table-wrap"><table class="data">
       <thead><tr><th class="l">스냅샷</th><th>변동 규모</th><th>총자산 대비</th><th class="l">무엇이 바뀌었나</th></tr></thead>
       <tbody>${top.map((s) => `<tr><td class="l">${s.d}</td><td>${fmt.krw(s.moved)}</td><td><b>${(s.turnover * 100).toFixed(0)}%</b></td>
         <td class="l rv-chg">${s.changes.slice(0, 6).map((c) => `${esc(c.n)} ${chgTxt(c)}`).join(" · ")}${s.changes.length > 6 ? ` <span class="muted">외 ${s.changes.length - 6}</span>` : ""}</td></tr>`).join("")}</tbody>
     </table></div>
     <p class="caption">스냅샷 사이 수량 변화로 계산해서 메리츠·삼성 두 계좌가 다 들어가요. 스냅샷을 손으로 고친 날(수량 정정 등)도 변동으로 잡혀요. 현금·연금은 빼고 계산해요. 2026-06 이전은 재무제표 기록(snapshots_history 탭)이고, 수량이 안 적힌 종목은 평가액 ÷ 그날 종가로 역산해서 '약'으로 표시해요.</p></div>`;
+  box.querySelectorAll("#rvShiftSort button").forEach((b) => b.addEventListener("click", () => { R.shiftSort = b.dataset.k; store.set("rvShiftSort", R.shiftSort); renderShift(box, S); }));
 }

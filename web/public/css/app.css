@@ -592,3 +592,7 @@ table.rv-stocks tbody tr:hover td { background: var(--surface-2); }
 .tooltip .t-snap td.r { text-align: right; padding-left: 10px; font-variant-numeric: tabular-nums; }
 .tooltip .t-gone { margin-top: 4px; color: var(--down); font-size: 12px; white-space: normal; }
 td.rv-chg { white-space: normal; line-height: 1.6; font-size: 13px; }
+.tooltip.pinned { border-color: var(--series-1); }
+.tooltip .t-pin { display: block; margin-top: 2px; font-size: 11px; color: var(--series-1); }
+.chart .crosshair.pinned { stroke: var(--series-1); stroke-width: 1.5; }
+.rv-sort-h { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }

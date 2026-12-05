@@ -178,13 +178,15 @@ export function lineChart(container, opts) {
     const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
     const xs = base.map(([d]) => t(d));
     const markerMap = opts.markers ? new Map(opts.markers.points) : null;
-    const move = (ev) => {
+    const idxAt = (ev) => {
       const rect = svg.getBoundingClientRect();
       const px = ((ev.clientX - rect.left) / rect.width) * W;
       const ms = x0 + ((px - m.l) / (W - m.l - m.r)) * (x1 - x0);
       let lo2 = 0, hi2 = xs.length - 1;
       while (hi2 - lo2 > 1) { const mid = (lo2 + hi2) >> 1; if (xs[mid] < ms) lo2 = mid; else hi2 = mid; }
-      const i = Math.abs(xs[lo2] - ms) <= Math.abs(xs[hi2] - ms) ? lo2 : hi2;
+      return Math.abs(xs[lo2] - ms) <= Math.abs(xs[hi2] - ms) ? lo2 : hi2;
+    };
+    const showAt = (i) => {
       const date = base[i][0];
       const cx = X(xs[i]);
       cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
@@ -202,7 +204,10 @@ export function lineChart(container, opts) {
         for (const a of arrowsByDate.get(key) || []) if (a.tip && (dd === 0 || !base.some(([bd]) => bd === key))) rows += `<div class="t-arrow" style="border-color:${a.color}">${a.tip}</div>`;
       }
       if (opts.tipExtra) rows += opts.tipExtra(date) || "";
-      tip.innerHTML = `<div class="t-date">${date}</div>${rows}`;
+      const pinned = pin.date != null;
+      tip.innerHTML = `<div class="t-date">${date}${pinned ? `<span class="t-pin">고정 · ← → 하루씩 · 다시 클릭/Esc 해제</span>` : ""}</div>${rows}`;
+      tip.classList.toggle("pinned", pinned);
+      cross.classList.toggle("pinned", pinned);
       tip.hidden = false;
       const bw = box.clientWidth, tw = tip.offsetWidth;
       const left = (cx / W) * bw;
@@ -210,10 +215,42 @@ export function lineChart(container, opts) {
       tip.style.top = `${8}px`;
     };
     const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); };
-    hit.addEventListener("pointermove", move);
-    hit.addEventListener("pointerdown", move);
-    hit.addEventListener("pointerleave", leave);
+    hit.addEventListener("pointermove", (ev) => { if (pin.date == null) showAt(idxAt(ev)); });
+    hit.addEventListener("pointerdown", (ev) => { if (pin.date == null) showAt(idxAt(ev)); });
+    hit.addEventListener("pointerleave", () => { if (pin.date == null) leave(); });
+    if (opts.pinnable) {
+      // 클릭: 그 날로 고정 (고정된 상태에서 같은 날을 다시 누르면 해제, 다른 날을 누르면 거기로 옮김)
+      hit.style.cursor = "pointer";
+      hit.addEventListener("click", (ev) => {
+        const i = idxAt(ev);
+        if (pin.date != null && base[i][0] === pin.date) { pin.date = null; showAt(i); return; }
+        pin.date = base[i][0]; showAt(i);
+      });
+    }
+    pin.show = (i) => { pin.date = base[i][0]; showAt(i); };
+    pin.clear = () => { pin.date = null; leave(); };
+    pin.len = base.length;
+    pin.idx = () => base.findIndex(([d]) => d === pin.date);
     box.appendChild(svg);
+    if (pin.date != null) { const i = pin.idx(); if (i >= 0) showAt(i); else pin.date = null; }
+  }
+
+  // 고정 상태 (다시 그려도 유지)
+  const pin = { date: null };
+  if (opts.pinnable) {
+    const onKey = (ev) => {
+      if (!box.isConnected) { document.removeEventListener("keydown", onKey); return; }
+      if (pin.date == null) return;
+      if (ev.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (ev.key === "Escape") { pin.clear(); return; }
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      ev.preventDefault();
+      // 길게 누르면 브라우저 자동 반복으로 계속 진행. Shift 를 같이 누르면 5칸씩
+      const step = (ev.key === "ArrowLeft" ? -1 : 1) * (ev.shiftKey ? 5 : 1);
+      const i = Math.max(0, Math.min(pin.len - 1, pin.idx() + step));
+      pin.show(i);
+    };
+    document.addEventListener("keydown", onKey);
   }
 
   draw();
