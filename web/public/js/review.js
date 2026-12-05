@@ -318,7 +318,7 @@ function snapTip(date) {
   const ch = new Map(s.changes.map((c) => [c.n, c]));
   const top = s.rows.slice(0, 9);
   const gone = s.changes.filter((c) => c.kind === "전량 매도");
-  return `<div class="t-snap"><div class="t-snap-h">포트폴리오 · ${s.d} ${s.h ? "재무제표 기록" : "스냅샷"}${s.changes.length ? ` · 변동 ${(s.turnover * 100).toFixed(0)}%` : ""}</div>
+  return `<div class="t-snap"><div class="t-snap-h">포트폴리오 · ${s.d} ${s.h ? "재무제표 기록" : "스냅샷"}</div>
     <table>${top.map((r) => `<tr><td>${esc(r.n)}</td><td class="r">${((r.v / s.total) * 100).toFixed(1)}%</td><td class="r">${ch.has(r.n) ? chgTxt(ch.get(r.n)) : ""}</td></tr>`).join("")}</table>
     ${s.rows.length > top.length ? `<div class="muted">외 ${s.rows.length - top.length}개</div>` : ""}
     ${gone.length ? `<div class="t-gone">전량 매도: ${gone.map((c) => esc(c.n)).join(", ")}</div>` : ""}</div>`;

@@ -597,3 +597,11 @@ td.rv-chg { white-space: normal; line-height: 1.6; font-size: 13px; }
 .chart .crosshair.pinned { stroke: var(--series-1); stroke-width: 1.5; }
 .rv-sort-h { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .tooltip .t-snap + .t-arrow { margin-top: 10px; }
+/* 고정·방향키로 넘겨 보는 툴팁: 폭을 고정해 날짜마다 상자 크기가 흔들리지 않게 */
+.tooltip.wide { width: min(360px, calc(100vw - 48px)); }
+.tooltip.wide .t-snap { max-width: none; }
+.tooltip.wide .t-snap table { table-layout: fixed; }
+.tooltip.wide .t-snap td:first-child { overflow: hidden; text-overflow: ellipsis; }
+.tooltip.wide .t-snap td:nth-child(2) { width: 58px; }
+.tooltip.wide .t-snap td:nth-child(3) { width: 112px; }
+.tooltip.wide .t-arrow { white-space: normal; }

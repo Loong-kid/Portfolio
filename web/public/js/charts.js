@@ -76,7 +76,7 @@ export function lineChart(container, opts) {
   box.className = "chart";
   container.appendChild(box);
   const tip = document.createElement("div");
-  tip.className = "tooltip"; tip.hidden = true;
+  tip.className = opts.pinnable ? "tooltip wide" : "tooltip"; tip.hidden = true;
   box.appendChild(tip);
 
   const height = opts.height || 280;
