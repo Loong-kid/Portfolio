@@ -139,7 +139,7 @@ async function drawChart(fills, names, open) {
     const big = S.filter((s) => s.turnover >= 0.1);
     lineChart(box, {
       series: [{ name: "총자산", color: "var(--series-1)", points: pts }],
-      markers: big.length ? { name: "구성이 크게 바뀐 날 (스냅샷)", color: "var(--cat-4)", points: big.map((s) => [s.d, navAt(s.d)]) } : undefined,
+      markers: big.length ? { name: "구성이 크게 바뀐 날 (스냅샷)", color: "var(--cat-4)", tip: false, points: big.map((s) => [s.d, navAt(s.d)]) } : undefined,
       arrows, arrowLegend: legend, height: 360, yFormat: (x) => fmt.axisKrw(x), tipFormat: (x) => fmt.krw(x),
       tipExtra: (date) => snapTip(date), pinnable: true,
     });

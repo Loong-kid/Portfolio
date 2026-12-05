@@ -197,7 +197,7 @@ export function lineChart(container, opts) {
         else dots[k].setAttribute("visibility", "hidden");
         rows += `<div class="t-row"><span class="k"><i style="background:${s.color}"></i>${s.name}</span><b>${Number.isFinite(v) ? tipFmt(v) : "-"}</b></div>`;
       });
-      if (markerMap?.has(date)) rows += `<div class="t-row"><span class="k">${opts.markers.name}</span><b>${tipFmt(markerMap.get(date))}</b></div>`;
+      if (markerMap?.has(date) && opts.markers.tip !== false) rows += `<div class="t-row"><span class="k">${opts.markers.name}</span><b>${tipFmt(markerMap.get(date))}</b></div>`;
       // 덧붙이는 내용(포트폴리오 구성)은 매매 기록보다 위에 — 매매가 있는 날마다 위치가 흔들리지 않게
       if (opts.tipExtra) rows += opts.tipExtra(date) || "";
       // 화살표는 가장 가까운 날 앞뒤 3일 안에 있으면 보여 줌 (주말·미국 날짜 차이)
