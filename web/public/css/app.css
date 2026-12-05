@@ -609,3 +609,29 @@ td.rv-chg { white-space: normal; line-height: 1.6; font-size: 13px; }
 .tooltip .t-unit-sub { font-size: 11px; margin: 1px 0 3px; }
 .tooltip .t-unit-why { font-size: 12px; line-height: 1.5; white-space: normal; }
 .tooltip .t-units + .t-arrow { margin-top: 10px; }
+
+/* ---------- 일기 ---------- */
+.jr-top { display: flex; gap: 10px 12px; align-items: center; flex-wrap: wrap; }
+.jr-search { flex: 1 1 220px; min-width: 0; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--pill); padding: 0 14px; background: var(--surface); }
+.jr-search:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.jr-list { display: flex; flex-direction: column; gap: 12px; }
+.jr-month { font-size: 14px; font-weight: 600; color: var(--text-2); margin: 18px 0 2px; }
+.jr-card { padding: 16px 18px; }
+.jr-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.jr-date { font-size: 15px; font-variant-numeric: tabular-nums; }
+.jr-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.jr-tag { border: 0; background: var(--tint); color: var(--text); border-radius: var(--pill); font-size: 12px; padding: 2px 10px; cursor: pointer; }
+.jr-tag:hover { background: var(--tint-hover); }
+.jr-body { margin-top: 10px; white-space: pre-wrap; word-break: break-word; line-height: 1.7; font-size: 14px; }
+.jr-body a { color: var(--accent); }
+.jr-body a.jr-img { font-size: 12px; color: var(--text-3); background: var(--neutral-tint); padding: 1px 8px; border-radius: var(--pill); text-decoration: none; }
+.jr-body mark { background: color-mix(in srgb, var(--cat-4) 35%, transparent); color: inherit; border-radius: 3px; }
+.jr-more { border: 0; background: none; color: var(--accent); font-size: 13px; padding: 4px 0; cursor: pointer; }
+.jr-trades { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.7; }
+.jr-trades-h { font-size: 12px; color: var(--text-2); margin-bottom: 2px; }
+.jr-trade { color: var(--text-2); }
+.jr-trade.hit { color: var(--text); font-weight: 500; }
+.jr-edit textarea { width: 100%; margin-top: 12px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px 12px; background: var(--surface); resize: vertical; font-family: inherit; line-height: 1.6; font-size: 14px; }
+.jr-edit textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.jr-edit-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.jr-edit-btns { display: flex; gap: 8px; margin-top: 10px; }
