@@ -1,4 +1,4 @@
-// 매매 복기 탭: 체결 기록(시트 trades) → 타점 그래프 · 연도별 성과 · 종목별 · 보유 기간별 · 타이밍 · 매매 목록.
+// 매매 복기 탭: 체결 기록(시트 trades) → 타점 그래프 · 연도별 성과 · 종목별 · 보유 기간별 · 타이밍.
 // 선입선출로 매도 한 건을 "매매 하나"로 본다. 같은 날 팔고 바로 다시 산 건(세금용 교체)은 성과 집계에서 뺀다.
 import { esc, isNum, fmt, api, store } from "./util.js";
 import { lineChart } from "./charts.js";
@@ -252,16 +252,7 @@ function drawBody(fills, trips, names) {
       <div><h2>가장 아픈 매매</h2><div class="table-wrap"><table class="data"><thead><tr><th class="l">매도일</th><th class="l">종목</th><th>수익률</th><th>손익</th><th>보유</th><th>판 뒤 20일</th></tr></thead><tbody>${worst.map(tripRow).join("")}</tbody></table></div></div>
     </div>
 
-    <div class="section"><h2>매매 목록 <span class="sub">${esc(label)} · ${F.length}건</span></h2><div class="table-wrap"><table class="data">
-      <thead><tr><th class="l">날짜</th><th class="l">종목</th><th class="l">매매</th><th>수량</th><th>단가</th><th>금액</th><th>실현손익</th><th>보유</th><th>뒤 20일</th><th>뒤 20일 고·저</th></tr></thead>
-      <tbody>${[...F].reverse().map((f) => { const t = trips.find((x) => x.f === f); return `<tr>
-        <td class="l">${f.날짜}${f.시각 ? ` <span class="muted">${f.시각.slice(0, 5)}</span>` : ""}</td><td class="l">${esc(f.종목명)}</td>
-        <td class="l"><b class="${f.매매 === "매수" ? "up" : "down"}">${f.매매}</b>${t?.swap ? ` <span class="g-word">교체</span>` : ""}</td>
-        <td>${f.수량.toLocaleString("ko-KR", { maximumFractionDigits: 4 })}</td><td>${fmt.price(f.단가, f.통화)}</td><td>${money(f.금액, f.통화)}</td>
-        <td class="${cls(t?.pnl)}">${t ? `${money(t.pnl, f.통화)} <small>${pct(t.ret)}</small>` : ""}</td><td>${t && isNum(t.days) ? Math.round(t.days) + "일" : ""}</td>
-        <td class="${cls(f.r20)}">${f.n20 >= 15 ? pct(f.r20) : `<span class="muted">${f.n20 ? "진행 중" : "-"}</span>`}</td>
-        <td class="muted">${f.n20 ? `${pct(f.hi20, 0)} / ${pct(f.lo20, 0)}` : ""}</td></tr>`; }).join("")}</tbody>
-    </table></div>
+    <div class="section">
     <p class="caption">메리츠 계좌만이에요 (삼성증권은 API 가 없어서 빠져 있어요). 국내 실현손익은 매도 쪽 수수료·세금만 뺀 근사치예요. '교체'는 같은 종목을 팔고 3일 안에 거의 같은 수량을 다시 산 매매(세금용)라 기본으로 성과 집계에서 빼요.</p></div>`;
 
   body.querySelectorAll("[data-go]").forEach((tr) => tr.addEventListener("click", () => { R.code = tr.dataset.go; store.set("rvCode", R.code); window.scrollTo({ top: 0, behavior: "smooth" }); draw(document.getElementById("view")); }));
