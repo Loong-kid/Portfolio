@@ -111,6 +111,7 @@ async function handleApi(req, env, ctx, url) {
 
   try {
     const out = (await handleVal(req, env, ctx, url, p)) || (await handleReview(req, env, ctx, url, p)) || (await handleJournal(req, env, ctx, url, p)) || (await handleEdit(req, env, ctx, url, p));
+    if (out instanceof Response) return out; // 일기 사진 같은 바이너리 응답
     if (out) return json(out);
   } catch (e) {
     if (e.status === 400) return err(400, e.message);

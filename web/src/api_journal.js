@@ -6,6 +6,7 @@ import { parseTrade, sortTrades } from "./trades.js";
 import { marketDate } from "./api_review.js";
 
 export const JOURNAL_COLS = ["id", "날짜", "본문", "종목", "출처", "수정일"];
+const IMG_MAX = 5 * 1048576;
 
 const bad = (msg) => { const e = new Error(msg); e.status = 400; return e; };
 const clean = (r) => ({
@@ -26,6 +27,27 @@ async function saveJournal(env, p, rows) {
 
 export async function handleJournal(req, env, ctx, url, p) {
   const path = url.pathname, m = req.method;
+
+  // 일기 사진: KV jimg:<pid>:<key> (화면에서 1600px JPEG 로 줄여 올림). 본문엔 [[img:<key>]] 로 적는다
+  if (path === "/api/journal/img" && m === "POST") {
+    const ct = (req.headers.get("content-type") || "").split(";")[0].trim();
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(ct)) throw bad("사진 파일만 올릴 수 있어요");
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength) throw bad("빈 파일이에요");
+    if (buf.byteLength > IMG_MAX) throw bad(`사진이 너무 커요 (${(buf.byteLength / 1048576).toFixed(1)}MB, 최대 ${IMG_MAX / 1048576}MB)`);
+    const key = `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const w = +url.searchParams.get("w") || undefined, h = +url.searchParams.get("h") || undefined;
+    await env.KV.put(`jimg:${p.id}:${key}`, buf, { metadata: { ct, w, h, at: Date.now() } });
+    return { ok: true, key };
+  }
+  const im = path.match(/^\/api\/journal\/img\/([A-Za-z0-9-]{1,40})$/);
+  if (im && m === "GET") {
+    const { value, metadata } = await env.KV.getWithMetadata(`jimg:${p.id}:${im[1]}`, "arrayBuffer");
+    if (!value) return new Response("없는 사진", { status: 404 });
+    // 같은 키는 내용이 안 바뀌니 브라우저가 오래 보관 (KV 읽기 횟수 아끼기)
+    return new Response(value, { headers: { "content-type": metadata?.ct || "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
+  }
+
   if (path !== "/api/journal") return null;
   const today = C.todayKst();
 
