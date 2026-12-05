@@ -198,12 +198,13 @@ export function lineChart(container, opts) {
         rows += `<div class="t-row"><span class="k"><i style="background:${s.color}"></i>${s.name}</span><b>${Number.isFinite(v) ? tipFmt(v) : "-"}</b></div>`;
       });
       if (markerMap?.has(date)) rows += `<div class="t-row"><span class="k">${opts.markers.name}</span><b>${tipFmt(markerMap.get(date))}</b></div>`;
+      // 덧붙이는 내용(포트폴리오 구성)은 매매 기록보다 위에 — 매매가 있는 날마다 위치가 흔들리지 않게
+      if (opts.tipExtra) rows += opts.tipExtra(date) || "";
       // 화살표는 가장 가까운 날 앞뒤 3일 안에 있으면 보여 줌 (주말·미국 날짜 차이)
       for (let dd = -3; dd <= 3; dd++) {
         const key = new Date(xs[i] + dd * 864e5).toISOString().slice(0, 10);
         for (const a of arrowsByDate.get(key) || []) if (a.tip && (dd === 0 || !base.some(([bd]) => bd === key))) rows += `<div class="t-arrow" style="border-color:${a.color}">${a.tip}</div>`;
       }
-      if (opts.tipExtra) rows += opts.tipExtra(date) || "";
       const pinned = pin.date != null;
       tip.innerHTML = `<div class="t-date">${date}${pinned ? `<span class="t-pin">고정 · ← → 하루씩 · 다시 클릭/Esc 해제</span>` : ""}</div>${rows}`;
       tip.classList.toggle("pinned", pinned);
