@@ -212,7 +212,9 @@ export function lineChart(container, opts) {
       tip.hidden = false;
       const bw = box.clientWidth, tw = tip.offsetWidth;
       const left = (cx / W) * bw;
-      tip.style.left = `${left + 14 + tw > bw ? Math.max(0, left - 14 - tw) : left + 14}px`;
+      // 고정 가능한 차트는 왼쪽에 띄워 앞으로 넘겨 볼 오른쪽을 가리지 않게 (왼쪽 자리가 모자라면 오른쪽)
+      const L = left - 14 - tw >= 0 ? left - 14 - tw : null, Rt = left + 14 + tw <= bw ? left + 14 : null;
+      tip.style.left = `${opts.pinnable ? (L ?? Rt ?? 0) : (Rt ?? Math.max(0, left - 14 - tw))}px`;
       tip.style.top = `${8}px`;
     };
     const leave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dots.forEach((d) => d.setAttribute("visibility", "hidden")); };
